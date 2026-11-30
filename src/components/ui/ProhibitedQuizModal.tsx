@@ -1,0 +1,244 @@
+import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  RotateCcw,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import {
+  PROHIBITED_ITEMS_QUIZ,
+  ProhibitedQuizItem,
+} from '../../data/processSteps';
+
+interface ProhibitedQuizModalProps {
+  alreadyPassed: boolean;
+  onPassQuiz: () => void;
+  onQuizAttempt?: (isCorrect: boolean) => void;
+  onClose: () => void;
+}
+
+export const ProhibitedQuizModal: React.FC<ProhibitedQuizModalProps> = ({
+  alreadyPassed,
+  onPassQuiz,
+  onQuizAttempt,
+  onClose,
+}) => {
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, boolean>>({});
+  const [lastResult, setLastResult] = useState<{
+    isCorrect: boolean;
+    item: ProhibitedQuizItem;
+  } | null>(null);
+
+  const total = PROHIBITED_ITEMS_QUIZ.length;
+  const currentItem = PROHIBITED_ITEMS_QUIZ[currentIndex];
+  const answeredCount = Object.keys(answers).length;
+  const correctCount = PROHIBITED_ITEMS_QUIZ.filter(
+    (item) => answers[item.id] === item.allowed
+  ).length;
+  const isFinished = answeredCount === total;
+  const allCorrect = correctCount === total;
+
+  const handleAnswer = (choiceAllowed: boolean) => {
+    if (!currentItem || lastResult) return;
+    const isCorrect = choiceAllowed === currentItem.allowed;
+    onQuizAttempt?.(isCorrect);
+    setAnswers((prev) => ({ ...prev, [currentItem.id]: choiceAllowed }));
+    setLastResult({ isCorrect, item: currentItem });
+  };
+
+  const handleNext = () => {
+    setLastResult(null);
+    if (currentIndex < total - 1) {
+      setCurrentIndex((i) => i + 1);
+    }
+  };
+
+  const handleRetry = () => {
+    setCurrentIndex(0);
+    setAnswers({});
+    setLastResult(null);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/45"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-4">
+          <div>
+            <div className="text-xs font-semibold text-indigo-700">
+              Mission 1-B · Cleanroom Entry Check
+            </div>
+            <h2 className="text-lg font-bold text-slate-900">
+              반입 금지 물품 OX 퀴즈
+            </h2>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="font-mono-nums text-sm font-bold text-indigo-700">
+              {Math.min(currentIndex + 1, total)} / {total}
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 transition-colors"
+              aria-label="닫기"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 space-y-4">
+          {alreadyPassed && answeredCount === 0 ? (
+            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-2">
+              <div className="flex items-center gap-2 font-bold">
+                <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                <span>반입 물품 점검을 이미 통과했습니다!</span>
+              </div>
+              <p className="text-sm text-emerald-800">
+                이제 에어샤워(Air Shower) 앞문 버튼으로 이동해 문을 열고 입장할 수 있습니다.
+              </p>
+            </div>
+          ) : isFinished && !lastResult ? (
+            <div className="space-y-4">
+              <div
+                className={`p-4 rounded-xl border ${
+                  allCorrect
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                }`}
+              >
+                <div className="flex items-center gap-2 font-bold text-base">
+                  {allCorrect ? (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                  ) : (
+                    <AlertTriangle className="w-5 h-5 text-amber-600" />
+                  )}
+                  <span>
+                    점검 결과: {correctCount} / {total} 정답
+                  </span>
+                </div>
+                <p className="text-sm mt-1.5">
+                  {allCorrect
+                    ? '완벽해요! 클린룸 반입 허용/금지 기준을 정확히 이해했습니다. 이제 에어샤워 앞문이 열립니다.'
+                    : '반도체 클린룸은 단 1개의 분진도 치명적일 수 있어 만점을 받아야 입장할 수 있어요. 다시 한 번 점검해 볼까요?'}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5">
+                {!allCorrect && (
+                  <button
+                    type="button"
+                    onClick={handleRetry}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-colors"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>다시 도전하기</span>
+                  </button>
+                )}
+                {allCorrect && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onPassQuiz();
+                      onClose();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition-colors"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>점검 통과 · 에어샤워로 이동</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            currentItem && (
+              <>
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1.5">
+                  <div className="text-xs font-medium text-slate-500">
+                    {currentItem.categoryHint}
+                  </div>
+                  <div className="text-xl font-bold text-slate-900">
+                    {currentItem.nameKo}
+                  </div>
+                  <div className="text-sm font-medium text-slate-600">
+                    {currentItem.nameEn}
+                  </div>
+                </div>
+
+                {!lastResult ? (
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleAnswer(true)}
+                      className="p-4 rounded-xl border-2 border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100/70 hover:border-emerald-400 text-emerald-900 transition-all text-center min-h-[92px]"
+                    >
+                      <div className="text-2xl font-extrabold">O</div>
+                      <div className="text-sm font-bold mt-1">반입 가능</div>
+                      <div className="text-[11px] text-emerald-700">Allowed</div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleAnswer(false)}
+                      className="p-4 rounded-xl border-2 border-rose-200 bg-rose-50/60 hover:bg-rose-100/70 hover:border-rose-400 text-rose-900 transition-all text-center min-h-[92px]"
+                    >
+                      <div className="text-2xl font-extrabold">X</div>
+                      <div className="text-sm font-bold mt-1">반입 금지</div>
+                      <div className="text-[11px] text-rose-700">Prohibited</div>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div
+                      className={`p-4 rounded-xl border text-sm space-y-1 ${
+                        lastResult.isCorrect
+                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                          : 'bg-rose-50 border-rose-200 text-rose-900'
+                      }`}
+                    >
+                      <div className="font-bold flex items-center gap-1.5">
+                        {lastResult.isCorrect ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 text-rose-600" />
+                        )}
+                        <span>
+                          {lastResult.isCorrect ? '정답입니다!' : '아쉬워요!'} (
+                          {lastResult.item.allowed ? 'O · 반입 가능' : 'X · 반입 금지'})
+                        </span>
+                      </div>
+                      <p className="leading-relaxed">{lastResult.item.reason}</p>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleNext}
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold transition-colors"
+                      >
+                        <span>
+                          {currentIndex < total - 1 ? '다음 물품' : '점검 결과 보기'}
+                        </span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
