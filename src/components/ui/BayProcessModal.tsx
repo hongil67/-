@@ -5,6 +5,11 @@ import {
   FabBayId,
   METROLOGY_DATA,
 } from '../../data/processSteps';
+import { ChampionId } from '../../data/champions';
+import {
+  DepositionMethodId,
+  MiniSimulationRequest,
+} from '../../data/processAnimations';
 import { CleaningBayModal } from './bays/CleaningBayModal';
 import { DepositionBayModal } from './bays/DepositionBayModal';
 import { EtchingBayModal } from './bays/EtchingBayModal';
@@ -23,9 +28,14 @@ interface BayProcessModalProps {
   alreadyCompleted: boolean;
   eStopConfirmed: boolean;
   processMistakes: number;
+  particleWaferHits?: number;
+  championId?: ChampionId;
+  depositionMethod?: DepositionMethodId;
+  onDepositionMethodChange?: (method: DepositionMethodId) => void;
   onConfirmEStop: (bayId: FabBayId) => void;
   onCompleteBay: (bayId: FabBayDefinition['id']) => void;
   onCompleteEds: (yieldPct: number, goodCount: number, totalCount: number) => void;
+  onTriggerMiniSimulation?: (req: MiniSimulationRequest) => void;
   onQuizAttempt: (isCorrect: boolean) => void;
   onRecordMistake: () => void;
   onClose: () => void;
@@ -36,9 +46,14 @@ export const BayProcessModal: React.FC<BayProcessModalProps> = ({
   alreadyCompleted,
   eStopConfirmed,
   processMistakes,
+  particleWaferHits = 0,
+  championId,
+  depositionMethod,
+  onDepositionMethodChange,
   onConfirmEStop,
   onCompleteBay,
   onCompleteEds,
+  onTriggerMiniSimulation,
   onQuizAttempt,
   onRecordMistake,
   onClose,
@@ -92,7 +107,9 @@ export const BayProcessModal: React.FC<BayProcessModalProps> = ({
       <CleaningBayModal
         bay={bay}
         alreadyCompleted={alreadyCompleted}
+        championId={championId}
         onCompleteBay={onCompleteBay}
+        onTriggerMiniSimulation={onTriggerMiniSimulation}
         onQuizAttempt={onQuizAttempt}
         safetySlot={safetySlot}
         safetyLocked={safety.isOperationBlocked}
@@ -106,7 +123,11 @@ export const BayProcessModal: React.FC<BayProcessModalProps> = ({
       <DepositionBayModal
         bay={bay}
         alreadyCompleted={alreadyCompleted}
+        championId={championId}
+        depositionMethod={depositionMethod}
+        onDepositionMethodChange={onDepositionMethodChange}
         onCompleteBay={onCompleteBay}
+        onTriggerMiniSimulation={onTriggerMiniSimulation}
         onQuizAttempt={onQuizAttempt}
         onRecordMistake={onRecordMistake}
         safetySlot={safetySlot}
@@ -121,7 +142,9 @@ export const BayProcessModal: React.FC<BayProcessModalProps> = ({
       <EtchingBayModal
         bay={bay}
         alreadyCompleted={alreadyCompleted}
+        championId={championId}
         onCompleteBay={onCompleteBay}
+        onTriggerMiniSimulation={onTriggerMiniSimulation}
         onQuizAttempt={onQuizAttempt}
         onRecordMistake={onRecordMistake}
         safetySlot={safetySlot}
@@ -136,7 +159,9 @@ export const BayProcessModal: React.FC<BayProcessModalProps> = ({
       <IonImplantBayModal
         bay={bay}
         alreadyCompleted={alreadyCompleted}
+        championId={championId}
         onCompleteBay={onCompleteBay}
+        onTriggerMiniSimulation={onTriggerMiniSimulation}
         onQuizAttempt={onQuizAttempt}
         safetySlot={safetySlot}
         safetyLocked={safety.isOperationBlocked}
@@ -151,6 +176,7 @@ export const BayProcessModal: React.FC<BayProcessModalProps> = ({
         bay={bay}
         alreadyCompleted={alreadyCompleted}
         onCompleteBay={onCompleteBay}
+        onTriggerMiniSimulation={onTriggerMiniSimulation}
         onQuizAttempt={onQuizAttempt}
         safetySlot={safetySlot}
         safetyLocked={safety.isOperationBlocked}
@@ -165,6 +191,7 @@ export const BayProcessModal: React.FC<BayProcessModalProps> = ({
         bay={bay}
         alreadyCompleted={alreadyCompleted}
         onCompleteBay={onCompleteBay}
+        onTriggerMiniSimulation={onTriggerMiniSimulation}
         onQuizAttempt={onQuizAttempt}
         safetySlot={safetySlot}
         safetyLocked={safety.isOperationBlocked}
@@ -179,7 +206,9 @@ export const BayProcessModal: React.FC<BayProcessModalProps> = ({
         bay={bay}
         alreadyCompleted={alreadyCompleted}
         processMistakes={processMistakes}
+        particleWaferHits={particleWaferHits}
         onCompleteEds={onCompleteEds}
+        onTriggerMiniSimulation={onTriggerMiniSimulation}
         onQuizAttempt={onQuizAttempt}
         safetySlot={safetySlot}
         safetyLocked={safety.isOperationBlocked}
@@ -194,6 +223,7 @@ export const BayProcessModal: React.FC<BayProcessModalProps> = ({
       bay={bay}
       alreadyCompleted={alreadyCompleted}
       onCompleteBay={onCompleteBay}
+      onTriggerMiniSimulation={onTriggerMiniSimulation}
       onQuizAttempt={onQuizAttempt}
       safetySlot={safetySlot}
       safetyLocked={safety.isOperationBlocked}
@@ -207,6 +237,7 @@ interface MetrologyBayProcessModalProps {
   bay: FabBayDefinition;
   alreadyCompleted: boolean;
   onCompleteBay: (bayId: FabBayDefinition['id']) => void;
+  onTriggerMiniSimulation?: (req: MiniSimulationRequest) => void;
   onQuizAttempt: (isCorrect: boolean) => void;
   safetySlot?: React.ReactNode;
   safetyLocked?: boolean;
@@ -218,6 +249,7 @@ const MetrologyBayProcessModal: React.FC<MetrologyBayProcessModalProps> = ({
   bay,
   alreadyCompleted,
   onCompleteBay,
+  onTriggerMiniSimulation,
   onQuizAttempt,
   safetySlot,
   safetyLocked = false,
@@ -227,6 +259,8 @@ const MetrologyBayProcessModal: React.FC<MetrologyBayProcessModalProps> = ({
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(alreadyCompleted ? 100 : 0);
   const [justFinished, setJustFinished] = useState(false);
+  const triggerMiniSimRef = useRef(onTriggerMiniSimulation);
+  triggerMiniSimRef.current = onTriggerMiniSimulation;
 
   useEffect(() => {
     if (!running) return;
@@ -239,6 +273,12 @@ const MetrologyBayProcessModal: React.FC<MetrologyBayProcessModalProps> = ({
         window.clearInterval(timer);
         setRunning(false);
         setJustFinished(true);
+        triggerMiniSimRef.current?.({
+          processId: 'metrology',
+          stepIds: ['met_1', 'met_2'],
+          customTitleKo: '8. CD-SEM & 오버레이 비파괴 계측',
+          withDive: true,
+        });
       }
     }, 50);
     return () => window.clearInterval(timer);

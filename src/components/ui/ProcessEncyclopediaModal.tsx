@@ -1,15 +1,20 @@
 import React, { useState } from 'react';
-import { BookOpen, CheckCircle2, Cpu, X } from 'lucide-react';
+import { BookOpen, CheckCircle2, Cpu, PlayCircle, X } from 'lucide-react';
 import {
   FabBayId,
   PROCESS_ENCYCLOPEDIA,
 } from '../../data/processSteps';
+import {
+  PROCESS_ANIMATIONS,
+  SimulationProcessId,
+} from '../../data/processAnimations';
 
 interface ProcessEncyclopediaModalProps {
   completedBays: FabBayId[];
   gowningPassed: boolean;
   airShowerDone: boolean;
   packagingCompleted: boolean;
+  onWatchSimulation?: (processId: SimulationProcessId) => void;
   onClose: () => void;
 }
 
@@ -18,15 +23,29 @@ export const ProcessEncyclopediaModal: React.FC<ProcessEncyclopediaModalProps> =
   gowningPassed,
   airShowerDone,
   packagingCompleted,
+  onWatchSimulation,
   onClose,
 }) => {
   const [selectedId, setSelectedId] = useState(PROCESS_ENCYCLOPEDIA[0].id);
 
-  const isEntryUnlocked = (rel?: FabBayId | 'gowning' | 'air_shower' | 'packaging') => {
+  const isEntryUnlocked = (
+    rel?:
+      | FabBayId
+      | 'gowning'
+      | 'air_shower'
+      | 'oxidation'
+      | 'packaging'
+      | 'transistor_ending'
+  ) => {
     if (!rel) return true;
     if (rel === 'gowning') return gowningPassed;
     if (rel === 'air_shower') return airShowerDone;
-    if (rel === 'packaging') return packagingCompleted;
+    if (rel === 'oxidation') {
+      return completedBays.includes('cleaning') || completedBays.includes('photo');
+    }
+    if (rel === 'packaging' || rel === 'transistor_ending') {
+      return packagingCompleted;
+    }
     return completedBays.includes(rel);
   };
 
@@ -36,6 +55,19 @@ export const ProcessEncyclopediaModal: React.FC<ProcessEncyclopediaModalProps> =
   const completedCount = PROCESS_ENCYCLOPEDIA.filter((e) =>
     isEntryUnlocked(e.relatedBayId)
   ).length;
+
+  const simulatableProcessId: SimulationProcessId | null =
+    selected.relatedBayId &&
+    selected.relatedBayId !== 'gowning' &&
+    selected.relatedBayId !== 'air_shower' &&
+    selected.relatedBayId in PROCESS_ANIMATIONS
+      ? (selected.relatedBayId as SimulationProcessId)
+      : null;
+
+  const canWatchSelectedSim =
+    Boolean(simulatableProcessId) &&
+    isEntryUnlocked(selected.relatedBayId) &&
+    Boolean(onWatchSimulation);
 
   return (
     <div
@@ -152,8 +184,21 @@ export const ProcessEncyclopediaModal: React.FC<ProcessEncyclopediaModalProps> =
               </div>
             </div>
 
-            <div className="text-xs text-slate-500 pt-2 border-t border-slate-200">
-              지금까지 배운 장비와 원리를 언제든 다시 복습할 수 있습니다.
+            <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-3 flex-wrap">
+              <span className="text-xs text-slate-500">
+                지금까지 배운 장비와 원리를 언제든 다시 복습할 수 있습니다.
+              </span>
+
+              {canWatchSelectedSim && simulatableProcessId && (
+                <button
+                  type="button"
+                  onClick={() => onWatchSimulation?.(simulatableProcessId)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-extrabold transition-colors shadow-sm"
+                >
+                  <PlayCircle className="w-4 h-4" />
+                  <span>공정 시뮬레이션 다시 보기</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

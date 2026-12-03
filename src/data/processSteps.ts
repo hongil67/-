@@ -3,6 +3,8 @@
  * 공정 이름, 순서, 설명, 퀴즈, 수치, 환경 정보 카드, 캐릭터 커스터마이징 옵션을 한곳에서 관리합니다.
  */
 
+import type { ChampionId } from './champions';
+
 export type HairStyleId = 'short' | 'long' | 'tied';
 
 export interface SkinToneOption {
@@ -29,6 +31,8 @@ export interface CharacterProfile {
   skinToneId: string;
   hairStyle: HairStyleId;
   hairColorId: string;
+  championId?: ChampionId;
+  customSuitColorId?: string;
 }
 
 export type GowningItemId =
@@ -94,9 +98,10 @@ export interface FabBayDefinition {
   waferLayerTitle: string;
   waferLayerDesc: string;
   wrongOrderHint: string;
-  side: 'left' | 'right' | 'end';
+  side: 'west' | 'north' | 'east' | 'south';
   bayCenter: [number, number, number];
   loadPortPos: [number, number, number];
+  floorNumPos: [number, number, number];
   equipmentPos: [number, number, number];
   themeColor: string;
   isYellowLight?: boolean;
@@ -176,27 +181,27 @@ export const FAB_PROCESS_STAGES: FabStage[] = [
     isImplemented: true,
   },
   {
-    id: 'deposition',
-    order: 4,
-    nameKo: '증착',
-    nameEn: 'Deposition',
-    shortDesc: 'CVD/PVD 공정으로 웨이퍼 위에 절연막·전도성 박막을 균일하게 쌓습니다.',
-    isImplemented: true,
-  },
-  {
     id: 'photo',
-    order: 5,
+    order: 4,
     nameKo: '포토',
     nameEn: 'Photolithography',
-    shortDesc: '노란 조명(Yellow Light) 아래 감광액(PR)을 도포하고 빛으로 회로 패턴을 노광(Exposure)합니다.',
+    shortDesc: '노란 조명(Yellow Light) 유리 구역 안에서 감광액(PR)을 도포하고 회로 패턴을 노광(Exposure)합니다.',
     isImplemented: true,
   },
   {
     id: 'etching',
-    order: 6,
+    order: 5,
     nameKo: '식각',
     nameEn: 'Etching',
-    shortDesc: '플라즈마(Plasma)를 이용해 노광된 패턴 외의 박막을 정밀하게 깎아냅니다.',
+    shortDesc: '플라즈마(Plasma)를 이용해 노광된 패턴 외의 영역을 정밀하게 깎아냅니다.',
+    isImplemented: true,
+  },
+  {
+    id: 'deposition',
+    order: 6,
+    nameKo: '증착',
+    nameEn: 'Deposition',
+    shortDesc: 'CVD/PVD/ALD 공정으로 웨이퍼 위에 절연막·전도성 박막을 균일하게 쌓습니다.',
     isImplemented: true,
   },
   {
@@ -250,95 +255,100 @@ export const FAB_PROCESS_STAGES: FabStage[] = [
 ];
 
 /**
- * 클린룸 내부 9개 공정 구역 (Bay) 정의
- * 가운데 긴 복도(Z: -2.3 ~ -37.5, X: -2.6 ~ 2.6) 양옆과 끝단에 배치됩니다.
+ * 정사각형 클린룸 실습실 (20m × 20m, X: -10..10, Z: -22.3..-2.3)
+ * 벽을 따라 시계 방향으로 1~10번 장비를 배치합니다:
+ * 1. 세정 → 2. 포토(유리 칸막이·노란 조명) → 3. 식각 → 4. 증착 → 5. 이온주입 → 6. CMP → 7. 금속배선 → 8. 검사 → 9. EDS → 10. 패키징
  */
 export const FAB_BAYS: FabBayDefinition[] = [
   {
     order: 1,
     id: 'cleaning',
-    nameKo: '세정 Bay',
+    nameKo: '세정',
     nameEn: 'Wafer Cleaning',
     equipmentName: '초순수 세정 장비 (Wet Cleaning Station)',
     shortDesc: '웨이퍼 25장 표면의 미세 먼지와 자연 산화막을 깨끗이 씻어냅니다.',
     detailExplanation:
-      '공정 전 웨이퍼 표면에 남아 있는 작은 입자나 유기 오염물은 이후 박막 불량의 원인이 됩니다. 초순수(UPW)와 세정액을 사용해 원자 수준으로 깨끗한 실리콘 표면을 만듭니다.',
+      '공정 전 웨이퍼 표면에 남아 있는 작은 입자나 유기 오염물은 이후 패턴·박막 불량의 원인이 됩니다. 초순수(UPW)와 세정액을 사용해 원자 수준으로 깨끗한 실리콘 표면을 만듭니다.',
     keyParamLabel: '초순수(UPW) 비저항 (예시값)',
     keyParamValue: '18.2 MΩ·cm · 회전 속도 1,200 RPM',
     waferLayerTitle: '1단계 · 초청정 실리콘 기판 (Clean Si Wafer)',
     waferLayerDesc: '표면 불순물과 자연 산화막이 완벽히 제거된 고순도 단결정 실리콘(Si) 상태입니다.',
-    wrongOrderHint: '가장 먼저 1번 세정(Cleaning) Bay에서 웨이퍼를 깨끗이 씻어야 다음 박막이 들뜨지 않아요!',
-    side: 'left',
-    bayCenter: [-5.8, 0, -7.0],
-    loadPortPos: [-3.4, 0, -7.0],
-    equipmentPos: [-5.9, 0, -7.0],
+    wrongOrderHint: '가장 먼저 1번 세정 장비에서 웨이퍼를 깨끗이 씻어야 다음 공정이 들뜨지 않아요!',
+    side: 'west',
+    bayCenter: [-8.0, 0, -8.2],
+    loadPortPos: [-7.3, 0, -8.2],
+    floorNumPos: [-6.0, 0, -8.2],
+    equipmentPos: [-8.8, 0, -8.2],
     themeColor: '#38BDF8',
   },
   {
     order: 2,
-    id: 'deposition',
-    nameKo: '증착 Bay',
-    nameEn: 'Thin-Film Deposition',
-    equipmentName: '플라즈마 화학기상증착기 (PECVD)',
-    shortDesc: '웨이퍼 위에 균일한 절연막(SiO₂)과 전도성 박막을 얇게 입힙니다.',
-    detailExplanation:
-      '진공 챔버 안에서 반응 가스를 플라즈마로 분해해 실리콘 웨이퍼 표면에 나노미터(nm) 두께의 절연막(SiO₂)과 게이트 박막을 균일하게 쌓아 올립니다.',
-    keyParamLabel: '증착 두께 / 압력 (예시값)',
-    keyParamValue: '산화막 12 nm · 챔버 3.5 Torr',
-    waferLayerTitle: '2단계 · 절연 산화막 & 박막 (SiO₂ + Dielectric Layer)',
-    waferLayerDesc: '실리콘 기판 위에 전기를 차단·제어하는 균일한 산화막(SiO₂)과 박막이 증착되었습니다.',
-    wrongOrderHint: '세정을 마쳤다면 2번 증착(Deposition) Bay에서 먼저 박막을 입혀야 회로를 새길 수 있어요!',
-    side: 'right',
-    bayCenter: [5.8, 0, -7.0],
-    loadPortPos: [3.4, 0, -7.0],
-    equipmentPos: [5.9, 0, -7.0],
-    themeColor: '#818CF8',
-  },
-  {
-    order: 3,
     id: 'photo',
-    nameKo: '포토 Bay (노란 조명)',
+    nameKo: '포토 (노란 조명)',
     nameEn: 'Photolithography',
     equipmentName: '트랙 & 노광 스캐너 (Track & ArF/EUV Scanner)',
-    shortDesc: '빛에 반응하는 감광액(PR)을 보호하기 위해 노란 조명 아래에서 회로를 그립니다.',
+    shortDesc: '유리 칸막이 안 노란 조명 아래에서 감광액(PR)을 바르고 회로를 그립니다.',
     detailExplanation:
       '포토 구역은 감광액(Photoresist, PR)이 일반 형광등의 파란빛·자외선에 미리 반응하지 않도록 500nm 이하 파장을 차단한 노란 조명(Yellow Light)을 사용합니다. 마스크 패턴을 빛으로 축소 투영(노광 Exposure)합니다.',
     keyParamLabel: '광원 파장 / 노광 에너지 (예시값)',
     keyParamValue: 'ArF 193 nm (또는 EUV 13.5 nm) · 32 mJ/cm²',
-    waferLayerTitle: '3단계 · 감광액(PR) 회로 패턴 (Photoresist Pattern)',
-    waferLayerDesc: '노광(Exposure)과 현상(Develop)을 거쳐 박막 위에 초미세 회로 마스크 패턴이 형성되었습니다.',
-    wrongOrderHint: '박막을 입힌 뒤에는 3번 포토(Photolithography) Bay에서 감광액으로 회로 패턴을 그려야 해요!',
-    side: 'left',
-    bayCenter: [-5.8, 0, -14.0],
-    loadPortPos: [-3.4, 0, -14.0],
-    equipmentPos: [-5.9, 0, -14.0],
+    waferLayerTitle: '2단계 · 감광액(PR) 회로 패턴 (Photoresist Pattern)',
+    waferLayerDesc: '노광(Exposure)과 현상(Develop)을 거쳐 웨이퍼 위에 초미세 회로 마스크 패턴이 형성되었습니다.',
+    wrongOrderHint: '세정을 마쳤다면 유리 칸막이 안 2번 포토(옐로우 룸)로 들어가 회로 패턴을 그려야 해요!',
+    side: 'west',
+    bayCenter: [-7.2, 0, -18.0],
+    loadPortPos: [-7.2, 0, -18.0],
+    floorNumPos: [-5.9, 0, -18.0],
+    equipmentPos: [-8.7, 0, -18.0],
     themeColor: '#F59E0B',
     isYellowLight: true,
   },
   {
-    order: 4,
+    order: 3,
     id: 'etching',
-    nameKo: '식각 Bay',
+    nameKo: '식각',
     nameEn: 'Plasma Etching',
     equipmentName: '고밀도 플라즈마 식각기 (ICP Etcher)',
-    shortDesc: '감광액이 덮이지 않은 부분의 박막을 플라즈마로 정밀하게 깎아냅니다.',
+    shortDesc: '감광액이 덮이지 않은 부분을 플라즈마로 정밀하게 깎아냅니다.',
     detailExplanation:
-      '포토 공정에서 만든 PR 패턴을 방패(Mask) 삼아, 활성화된 플라즈마 이온으로 아래쪽 박막을 수직 방향으로 정밀하게 깎아(Anisotropic Etching) 실제 회로 구조를 만듭니다.',
+      '포토 공정에서 만든 PR 패턴을 방패(Mask) 삼아, 활성화된 플라즈마 이온으로 아래쪽을 수직 방향으로 정밀하게 깎아(Anisotropic Etching) 실제 회로 구조를 만듭니다.',
     keyParamLabel: 'RF 플라즈마 출력 (예시값)',
     keyParamValue: '800 W · 식각 선택비 15:1',
-    waferLayerTitle: '4단계 · 식각된 미세 트렌치 패턴 (Etched Pattern)',
-    waferLayerDesc: '필요 없는 박막이 수직으로 식각되고 감광액이 제거(Strip)되어 입체 회로 골격이 드러났습니다.',
-    wrongOrderHint: '포토 공정으로 회로 패턴을 그린 뒤, 4번 식각(Etching) Bay에서 패턴대로 깎아내야 해요!',
-    side: 'right',
-    bayCenter: [5.8, 0, -14.0],
-    loadPortPos: [3.4, 0, -14.0],
-    equipmentPos: [5.9, 0, -14.0],
+    waferLayerTitle: '3단계 · 식각된 미세 트렌치 패턴 (Etched Pattern)',
+    waferLayerDesc: '패턴대로 수직 식각되고 감광액이 제거(Strip)되어 입체 회로 골격이 드러났습니다.',
+    wrongOrderHint: '포토 공정으로 회로 패턴을 그린 뒤, 3번 식각 장비에서 패턴대로 깎아내야 해요!',
+    side: 'north',
+    bayCenter: [-1.4, 0, -20.2],
+    loadPortPos: [-1.4, 0, -19.6],
+    floorNumPos: [-1.4, 0, -18.3],
+    equipmentPos: [-1.4, 0, -21.1],
     themeColor: '#F43F5E',
+  },
+  {
+    order: 4,
+    id: 'deposition',
+    nameKo: '증착',
+    nameEn: 'Thin-Film Deposition',
+    equipmentName: '스퍼터링 & 플라즈마 증착기 (PVD · CVD · ALD)',
+    shortDesc: '웨이퍼 위에 균일한 절연막(SiO₂)과 전도성 박막을 얇게 입힙니다.',
+    detailExplanation:
+      '진공 챔버 안에서 스퍼터링(PVD)·화학기상증착(CVD)·원자층증착(ALD)으로 실리콘 웨이퍼와 식각 패턴 표면에 나노미터(nm) 두께의 절연막(SiO₂)과 박막을 균일하게 쌓아 올립니다.',
+    keyParamLabel: '증착 두께 / 압력 (예시값)',
+    keyParamValue: '박막 12 nm · 챔버 5.0 mTorr',
+    waferLayerTitle: '4단계 · 절연 산화막 & 박막 (SiO₂ + Dielectric Layer)',
+    waferLayerDesc: '식각 구조 위에 전기를 차단·제어하는 균일한 산화막(SiO₂)과 박막이 증착되었습니다.',
+    wrongOrderHint: '식각을 마쳤다면 4번 증착 장비에서 절연막·박막을 입혀주세요!',
+    side: 'north',
+    bayCenter: [2.8, 0, -20.2],
+    loadPortPos: [2.8, 0, -19.6],
+    floorNumPos: [2.8, 0, -18.3],
+    equipmentPos: [2.8, 0, -21.1],
+    themeColor: '#818CF8',
   },
   {
     order: 5,
     id: 'ion_implant',
-    nameKo: '이온주입 Bay',
+    nameKo: '이온주입',
     nameEn: 'Ion Implantation',
     equipmentName: '고전류 이온주입기 (High-Current Implanter)',
     shortDesc: '붕소(B)·인(P) 이온을 가속해 웨이퍼에 쏘아 트랜지스터 성질을 부여합니다.',
@@ -348,17 +358,18 @@ export const FAB_BAYS: FabBayDefinition[] = [
     keyParamValue: '45 keV · Dose 5×10¹⁵ ions/cm²',
     waferLayerTitle: '5단계 · N+/P+ 도핑 영역 (Ion Doped Junction)',
     waferLayerDesc: '실리콘 내부에 불순물 이온이 주입되어 소스/드레인(Source/Drain) 반도체 접합이 완성되었습니다.',
-    wrongOrderHint: '식각 후 5번 이온주입(Ion Implantation) Bay에서 반도체 불순물 도핑을 진행해 주세요!',
-    side: 'left',
-    bayCenter: [-5.8, 0, -21.0],
-    loadPortPos: [-3.4, 0, -21.0],
-    equipmentPos: [-5.9, 0, -21.0],
+    wrongOrderHint: '증착 후 5번 이온주입 장비에서 반도체 불순물 도핑을 진행해 주세요!',
+    side: 'north',
+    bayCenter: [7.0, 0, -20.2],
+    loadPortPos: [7.0, 0, -19.6],
+    floorNumPos: [7.0, 0, -18.3],
+    equipmentPos: [7.0, 0, -21.1],
     themeColor: '#A855F7',
   },
   {
     order: 6,
     id: 'cmp',
-    nameKo: 'CMP Bay',
+    nameKo: 'CMP',
     nameEn: 'Chemical Mechanical Polishing',
     equipmentName: '화학·기계적 연마기 (CMP Polisher)',
     shortDesc: '슬러리(Slurry)와 연마 패드로 울퉁불퉁한 웨이퍼 표면을 거울처럼 평탄화합니다.',
@@ -368,17 +379,18 @@ export const FAB_BAYS: FabBayDefinition[] = [
     keyParamValue: '2.4 psi · 평탄도 오차 < 3%',
     waferLayerTitle: '6단계 · 평탄화 층간 절연막 (Planarized ILD)',
     waferLayerDesc: '금속 배선을 올리기 전, 층간 절연막(ILD)의 높낮이 단차가 완벽하게 평탄화되었습니다.',
-    wrongOrderHint: '이온주입 후에는 6번 CMP Bay에서 웨이퍼 표면을 매끄럽게 평탄화해야 배선을 올릴 수 있어요!',
-    side: 'right',
-    bayCenter: [5.8, 0, -21.0],
-    loadPortPos: [3.4, 0, -21.0],
-    equipmentPos: [5.9, 0, -21.0],
+    wrongOrderHint: '이온주입 후에는 6번 CMP 장비에서 웨이퍼 표면을 매끄럽게 평탄화해야 배선을 올릴 수 있어요!',
+    side: 'east',
+    bayCenter: [8.0, 0, -15.8],
+    loadPortPos: [7.3, 0, -15.8],
+    floorNumPos: [6.0, 0, -15.8],
+    equipmentPos: [8.8, 0, -15.8],
     themeColor: '#14B8A6',
   },
   {
     order: 7,
     id: 'metallization',
-    nameKo: '금속배선 Bay',
+    nameKo: '금속배선',
     nameEn: 'Metallization',
     equipmentName: '구리 배선 증착·도금 설비 (Cu ECP & PVD)',
     shortDesc: '수직 비아(Via)와 구리·알루미늄 배선으로 각 트랜지스터를 전기적으로 연결합니다.',
@@ -388,17 +400,18 @@ export const FAB_BAYS: FabBayDefinition[] = [
     keyParamValue: 'Cu 1.7 μΩ·cm · 다층 메탈 배선',
     waferLayerTitle: '7단계 · 다층 구리 금속 배선 (Cu Interconnect)',
     waferLayerDesc: '트랜지스터와 소자를 잇는 다층 구리 배선 및 보호막(Passivation)이 형성되었습니다.',
-    wrongOrderHint: '평탄화(CMP)가 끝났으니 7번 금속배선(Metallization) Bay에서 전기 회로를 연결해 주세요!',
-    side: 'left',
-    bayCenter: [-5.8, 0, -28.0],
-    loadPortPos: [-3.4, 0, -28.0],
-    equipmentPos: [-5.9, 0, -28.0],
+    wrongOrderHint: '평탄화(CMP)가 끝났으니 7번 금속배선 장비에서 전기 회로를 연결해 주세요!',
+    side: 'east',
+    bayCenter: [8.0, 0, -11.4],
+    loadPortPos: [7.3, 0, -11.4],
+    floorNumPos: [6.0, 0, -11.4],
+    equipmentPos: [8.8, 0, -11.4],
     themeColor: '#F97316',
   },
   {
     order: 8,
     id: 'metrology',
-    nameKo: '계측/검사 Bay',
+    nameKo: '검사',
     nameEn: 'Metrology & Inspection',
     equipmentName: 'CD-SEM & 광학 결함 검사기 (Inspector)',
     shortDesc: '초정밀 전자현미경으로 회로 선폭(CD)과 결함(Defect) 여부를 검사합니다.',
@@ -408,17 +421,18 @@ export const FAB_BAYS: FabBayDefinition[] = [
     keyParamValue: '선폭 오차 ±0.5 nm · 결함 검출 15 nm',
     waferLayerTitle: '8단계 · 정밀 계측·결함 검사 완료 (Inspection Verified)',
     waferLayerDesc: '전체 25장 웨이퍼의 선폭(CD) 및 박막 두께 계측을 통과한 상태입니다.',
-    wrongOrderHint: '금속배선까지 완성한 뒤 8번 계측/검사(Metrology) Bay에서 품질을 확인해야 해요!',
-    side: 'right',
-    bayCenter: [5.8, 0, -28.0],
-    loadPortPos: [3.4, 0, -28.0],
-    equipmentPos: [5.9, 0, -28.0],
+    wrongOrderHint: '금속배선까지 완성한 뒤 8번 검사 장비에서 품질을 확인해야 해요!',
+    side: 'east',
+    bayCenter: [8.0, 0, -7.0],
+    loadPortPos: [7.3, 0, -7.0],
+    floorNumPos: [6.0, 0, -7.0],
+    equipmentPos: [8.8, 0, -7.0],
     themeColor: '#0EA5E9',
   },
   {
     order: 9,
     id: 'eds_test',
-    nameKo: 'EDS 테스트 Bay',
+    nameKo: 'EDS',
     nameEn: 'Electrical Die Sorting',
     equipmentName: '웨이퍼 프로버 & 테스터 (Wafer Prober & ATE)',
     shortDesc: '웨이퍼 상의 개별 칩(Die)에 전기 프로브를 대어 양품 여부를 최종 판별합니다.',
@@ -427,13 +441,68 @@ export const FAB_BAYS: FabBayDefinition[] = [
     keyParamLabel: '프로브 테스트 수율 (예시값)',
     keyParamValue: '웨이퍼 25장 테스트 완료 · 수율 96.4%',
     waferLayerTitle: '9단계 · EDS 테스트 완료 (Final Tested Good Die)',
-    waferLayerDesc: '모든 메모리 셀 전기 테스트를 통과해 패키징 공정으로 출하할 준비가 끝난 반도체 웨이퍼입니다!',
-    wrongOrderHint: '계측/검사를 통과한 웨이퍼만 마지막 9번 EDS 테스트(EDS Test) Bay에서 최종 검사를 받을 수 있어요!',
-    side: 'end',
-    bayCenter: [0, 0, -34.2],
-    loadPortPos: [0, 0, -32.2],
-    equipmentPos: [0, 0, -35.2],
+    waferLayerDesc: '모든 메모리 셀 전기 테스트를 통과해 10번 패키징 공정으로 출하할 준비가 끝난 반도체 웨이퍼입니다!',
+    wrongOrderHint: '검사를 통과한 웨이퍼만 9번 EDS 테스트 장비에서 전기 검사를 받을 수 있어요!',
+    side: 'south',
+    bayCenter: [6.8, 0, -4.4],
+    loadPortPos: [6.8, 0, -5.0],
+    floorNumPos: [6.8, 0, -6.3],
+    equipmentPos: [6.8, 0, -3.5],
     themeColor: '#10B981',
+  },
+];
+
+export const PACKAGING_STATION = {
+  order: 10,
+  id: 'packaging' as const,
+  nameKo: '패키징',
+  nameEn: 'Packaging & Final Test',
+  equipmentName: '다이싱 · 본딩 · 몰딩 · 최종 테스터',
+  shortDesc: '웨이퍼를 잘라 칩을 기판에 붙이고 배선·몰딩 후 최종 완제품을 테스트합니다.',
+  side: 'south' as const,
+  bayCenter: [3.4, 0, -4.4] as [number, number, number],
+  loadPortPos: [3.4, 0, -5.0] as [number, number, number],
+  floorNumPos: [3.4, 0, -6.3] as [number, number, number],
+  equipmentPos: [3.4, 0, -3.5] as [number, number, number],
+  themeColor: '#6366F1',
+};
+
+export interface CleanroomStationSummary {
+  order: number;
+  id: FabBayId | 'packaging';
+  nameKo: string;
+  nameEn: string;
+  side: 'west' | 'north' | 'east' | 'south';
+  loadPortPos: [number, number, number];
+  floorNumPos: [number, number, number];
+  equipmentPos: [number, number, number];
+  themeColor: string;
+  isYellowLight?: boolean;
+}
+
+export const CLEANROOM_ALL_STATIONS: CleanroomStationSummary[] = [
+  ...FAB_BAYS.map((b) => ({
+    order: b.order,
+    id: b.id,
+    nameKo: b.nameKo,
+    nameEn: b.nameEn,
+    side: b.side,
+    loadPortPos: b.loadPortPos,
+    floorNumPos: b.floorNumPos,
+    equipmentPos: b.equipmentPos,
+    themeColor: b.themeColor,
+    isYellowLight: b.isYellowLight,
+  })),
+  {
+    order: PACKAGING_STATION.order,
+    id: PACKAGING_STATION.id,
+    nameKo: PACKAGING_STATION.nameKo,
+    nameEn: PACKAGING_STATION.nameEn,
+    side: PACKAGING_STATION.side,
+    loadPortPos: PACKAGING_STATION.loadPortPos,
+    floorNumPos: PACKAGING_STATION.floorNumPos,
+    equipmentPos: PACKAGING_STATION.equipmentPos,
+    themeColor: PACKAGING_STATION.themeColor,
   },
 ];
 
@@ -714,45 +783,60 @@ export const MAP_BOUNDS = {
     frontDoorPanel: [1.65, 0, 1.9] as [number, number, number],
     airShowerCenter: [0, 0, -0.4] as [number, number, number],
     rearDoorPanel: [1.65, 0, -2.0] as [number, number, number],
-    fabNpc: [-1.7, 0, -4.1] as [number, number, number],
-    envPanelWall: [2.5, 1.65, -4.2] as [number, number, number],
-    chemicalCabinet: [2.42, 0, -10.5] as [number, number, number],
+    fabNpc: [-0.9, 0, -11.8] as [number, number, number],
+    foupStand: [0.9, 0, -11.8] as [number, number, number],
+    envPanelWall: [-3.2, 1.65, -2.46] as [number, number, number],
+    chemicalCabinet: [-6.4, 0, -2.95] as [number, number, number],
+  },
+  squareLab: {
+    minX: -10.0,
+    maxX: 10.0,
+    minZ: -22.3,
+    maxZ: -2.3,
+    centerX: 0,
+    centerZ: -12.3,
+  },
+  photoCorner: {
+    minX: -10.0,
+    maxX: -4.4,
+    minZ: -22.3,
+    maxZ: -13.6,
   },
   interactRadius: 2.1,
 };
 
 export const SENIOR_ENGINEER = {
-  nameKo: '민준 선배',
-  roleKo: '클린룸 선임 엔지니어 (Senior Engineer)',
-  fabNpcNameKo: '수진 선배',
-  fabNpcRoleKo: '반도체 팹 공정 엔지니어 (Fab Process Engineer)',
+  nameKo: '삼성전자 관계자',
+  roleKo: '삼성전자 관계자 · 클린룸 안내',
+  fabNpcNameKo: '삼성전자 관계자',
+  fabNpcRoleKo: '삼성전자 관계자 · 공정 안내',
   dialogues: {
     welcome:
-      '반가워! 반도체 팹(Fab)에 온 걸 환영해. 먼저 오른쪽 방진복 선반(Gowning Rack)에 다가가서 E키나 버튼으로 위에서 아래 순서대로 방진복을 착용해 보자!',
+      '안녕하세요, 삼성전자 관계자입니다! 반도체 팹(Fab) 실습에 오신 것을 환영합니다. 먼저 오른쪽 방진복 선반(Gowning Rack)에 다가가 E키나 버튼으로 위에서 아래 순서대로 방진복을 착용해 보세요!',
     gowningInProgress: (stepIndex: number, total: number, nextStep: GowningStep) =>
-      `좋아, 지금 ${stepIndex}/${total} 단계 완료! 다음은 "${nextStep.nameKo} (${nextStep.nameEn})" 차례야. ${nextStep.shortRule}!`,
+      `좋아요, 지금 ${stepIndex}/${total} 단계 완료! 다음은 "${nextStep.nameKo} (${nextStep.nameEn})" 차례입니다. ${nextStep.shortRule}!`,
     gowningCompleteNeedQuiz:
-      '방진복 풀세트 착용 완료! 전도성 줄무늬(ESD Stripe)가 멋지네. 이제 에어샤워 앞쪽의 반입 물품 점검대(Inspection Kiosk)에서 OX 퀴즈를 통과하자!',
+      '방진복 풀세트 착용 완료! 전도성 줄무늬(ESD Stripe)가 멋지네요. 이제 에어샤워 앞쪽의 반입 물품 점검대(Inspection Kiosk)에서 OX 퀴즈를 통과해 보세요!',
     readyForAirShowerFrontDoor:
-      '점검 통과 축하해! 이제 에어샤워(Air Shower) 앞문 버튼에 다가가 문을 열고 안으로 들어가 보자. 앞문과 뒷문은 인터락(Interlock)으로 연결되어 있어.',
+      '점검 통과를 축하합니다! 이제 에어샤워(Air Shower) 앞문 버튼에 다가가 문을 열고 안으로 들어가 보세요. 앞문과 뒷문은 인터락(Interlock)으로 연결되어 있습니다.',
     insideAirShowerNeedCloseDoor:
-      '에어샤워실에 잘 들어왔어! 먼저 앞문을 닫아야 에어샤워를 가동하고 뒷문 인터락을 해제할 수 있어. 에어샤워 가동 버튼을 눌러봐!',
+      '에어샤워실에 잘 들어오셨습니다! 먼저 앞문을 닫아야 에어샤워를 가동하고 뒷문 인터락을 해제할 수 있어요. 에어샤워 가동 버튼을 눌러보세요!',
     airShowerRunning: (remaining: number) =>
-      `초속 ${AIR_SHOWER_CONFIG.windVelocityMps}m/s HEPA 청정 바람이 불고 있어! 양팔을 들고 천천히 돌며 먼지를 털어내자. (${Math.ceil(remaining)}초 남음)`,
+      `초속 ${AIR_SHOWER_CONFIG.windVelocityMps}m/s HEPA 청정 바람이 불고 있습니다! 양팔을 들고 천천히 돌며 먼지를 털어내세요. (${Math.ceil(remaining)}초 남음)`,
     airShowerComplete:
-      '15초 에어샤워 완료! 이제 앞문이 닫혀 있으므로 뒷문 인터락이 해제됐어. 뒷문 버튼으로 문을 열고 클린룸 내부로 들어가 수진 선배를 만나보자!',
+      '15초 에어샤워 완료! 이제 앞문이 닫혀 있으므로 뒷문 인터락이 해제되었습니다. 뒷문 버튼으로 문을 열고 정사각형 클린룸 실습실로 들어가 보세요!',
     corridorEnteredNeedFoup:
-      '클린룸(ISO Class 5)에 잘 들어왔어! 복도 왼쪽의 수진 선배에게 다가가 웨이퍼 25장이 든 FOUP(웨이퍼 운반 용기)을 건네받자.',
+      '정사각형 클린룸 실습실(ISO Class 5)에 잘 들어오셨습니다! 한눈에 1~10번 장비가 다 보이죠? 먼저 방 가운데 있는 삼성전자 관계자와 FOUP 거치대로 가서 웨이퍼 25장이 든 FOUP을 받아보세요.',
     enteredYellowRoom:
-      '지금 포토 구역(옐로우 룸 · Yellow Room)에 들어왔어! 감광액(Photoresist)이 자외선(UV)과 짧은 파장의 파란 빛에 반응하기 때문에, 500nm 이하 파장을 차단한 노란 조명을 쓰는 거란다.',
+      '지금 유리 칸막이 안 포토 구역(옐로우 룸 · Yellow Room)에 들어왔습니다! 감광액(Photoresist)이 자외선(UV)과 짧은 파장의 파란 빛에 반응하기 때문에, 500nm 이하 파장을 차단한 노란 조명을 사용하는 거예요.',
     fabStepInProgress: (completedCount: number, nextBay: FabBayDefinition) =>
-      `현재 ${completedCount}/9 공정 완료! FOUP을 들고 ${nextBay.order}번 "${nextBay.nameKo} (${nextBay.nameEn})" 로드포트(Load Port)에 올려놓아 보자. ${nextBay.shortDesc}`,
+      `현재 ${completedCount}/10 공정 완료! 빛나는 바닥 화살표를 따라 시계 방향으로 ${nextBay.order}번 "${nextBay.nameKo} (${nextBay.nameEn})" 장비에 FOUP을 올려놓아 보세요. ${nextBay.shortDesc}`,
     fabAllComplete:
-      'EDS 테스트까지 웨이퍼 25장 전공정을 모두 마쳤어! 이제 상단 "패키징 & 최종 결과" 버튼으로 웨이퍼를 잘라 완제품 반도체 칩을 만들어 보자!',
+      '9번 EDS 테스트까지 마쳤습니다! 이제 바닥 화살표를 따라 오른쪽 출입구 옆 10번 "패키징" 장비로 이동해서 완제품 반도체 칩을 만들어 보세요!',
     packagingComplete:
-      '완벽해! 방진복 착용부터 패키징·최종 테스트까지 진짜 반도체 엔지니어처럼 해냈구나! 결과 화면과 공정 도감으로 복습해 봐!',
+      '완벽합니다! 방진복 착용부터 시계 방향 10대 공정·패키징까지 훌륭하게 해내셨어요! 결과 화면과 공정 도감으로 복습해 보세요!',
     interlockBlocked:
-      '잠깐! 인터락(Interlock) 작동 중이야. 앞문이 완전히 닫혀 있어야만 뒷문을 열 수 있어. 외부 공기가 클린룸으로 들어가면 안 되거든!',
+      '잠깐! 인터락(Interlock) 작동 중입니다. 앞문이 완전히 닫혀 있어야만 뒷문을 열 수 있어요. 외부 공기가 클린룸으로 들어가면 안 되기 때문이죠!',
   },
 };
 
@@ -774,8 +858,8 @@ export const MISSION_CHECKLIST: MissionDefinition[] = [
   },
   {
     id: 'receive_foup',
-    title: '미션 3-A · 웨이퍼 25장 FOUP 수령',
-    subtitle: '클린룸 복도 수진 선배에게 FOUP 받기',
+    title: '미션 3-A · 중앙 거치대에서 FOUP 수령',
+    subtitle: '실습실 가운데 삼성전자 관계자·거치대에서 25장 FOUP 받기',
   },
   {
     id: 'chemical_safety',
@@ -784,13 +868,13 @@ export const MISSION_CHECKLIST: MissionDefinition[] = [
   },
   {
     id: 'fab_processes',
-    title: '미션 3-C · 9대 반도체 전공정 체험 (비상정지 포함)',
-    subtitle: '장비 비상정지 위치 확인 후 세정 → 증착 → 포토 → … → EDS 진행',
+    title: '미션 3-C · 1~9번 전공정 시계 방향 체험',
+    subtitle: '세정→포토→식각→증착→이온주입→CMP→금속배선→검사→EDS',
   },
   {
     id: 'packaging_end',
-    title: '미션 4 · 후공정 패키징 & 엔딩 결과',
-    subtitle: '다이싱 → 본딩 → 몰딩 → 최종 테스트 후 등급 확인',
+    title: '미션 4 · 10번 패키징 & 엔딩 결과',
+    subtitle: '10번 패키징 장비(다이싱·본딩·몰딩·테스트) 완료',
   },
 ];
 
@@ -1538,7 +1622,13 @@ export interface EncyclopediaEntry {
   equipment: string;
   summary: string;
   keyTakeaway: string;
-  relatedBayId?: FabBayId | 'gowning' | 'air_shower' | 'packaging';
+  relatedBayId?:
+    | FabBayId
+    | 'gowning'
+    | 'air_shower'
+    | 'oxidation'
+    | 'packaging'
+    | 'transistor_ending';
 }
 
 export const PROCESS_ENCYCLOPEDIA: EncyclopediaEntry[] = [
@@ -1568,43 +1658,43 @@ export const PROCESS_ENCYCLOPEDIA: EncyclopediaEntry[] = [
   },
   {
     id: 'enc_cleaning',
-    category: '1. 전공정',
+    category: '1. 세정',
     titleKo: '웨이퍼 세정',
     titleEn: 'Wafer Cleaning',
     equipment: '초순수(UPW) Wet Cleaning Station',
     summary:
-      '초순수와 약액으로 자연 산화막, 파티클, 유기물, 슬러리 잔여물을 씻어냅니다. 맨 처음 한 번이 아니라 증착·포토·식각·CMP 사이마다 반복 수행합니다.',
+      '초순수와 약액으로 자연 산화막, 파티클, 유기물, 슬러리 잔여물을 씻어냅니다. 맨 처음 한 번이 아니라 포토·식각·증착·CMP 사이마다 반복 수행합니다.',
     keyTakeaway:
       '반도체 전체 공정의 약 30~40%를 차지할 만큼 수율 확보의 기본이 되는 필수 단계입니다.',
     relatedBayId: 'cleaning',
   },
   {
-    id: 'enc_deposition',
-    category: '2. 전공정',
-    titleKo: '박막 증착 (PVD · CVD · ALD)',
-    titleEn: 'Thin-Film Deposition',
-    equipment: 'Co-Sputtering(PVD) · PECVD · ALD',
+    id: 'enc_oxidation',
+    category: '열산화',
+    titleKo: '열산화 (SiO₂ 산화막 성장)',
+    titleEn: 'Thermal Oxidation',
+    equipment: '고온 확산로 · 열산화 장비',
     summary:
-      '스퍼터링(PVD)은 Ar⁺ 플라즈마로 타겟 원자를 튕겨 증착하며 금속 타겟은 DC, 절연체(산화물) 타겟은 RF 전원을 씁니다. CVD는 기체 화학반응, ALD는 전구체/퍼지 반복으로 원자 1층씩 쌓습니다.',
+      '깨끗한 실리콘(Si) 웨이퍼를 고온의 산소(O₂) 분위기에서 반응시켜 표면에 균일한 절연 산화막(SiO₂)을 성장시킵니다.',
     keyTakeaway:
-      '학교 Co-Sputtering 순서: 로드락→TMP 고진공→Ar 주입→스로틀 밸브→전원(DC/RF)→기판 회전→플라즈마 점화→증착!',
-    relatedBayId: 'deposition',
+      '산화막은 원래 실리콘 표면보다 위로도 자라지만, 실리콘 일부를 소모하며 아래로도 약 44% 깊이만큼 파고들어 자랍니다.',
+    relatedBayId: 'oxidation',
   },
   {
     id: 'enc_photo',
-    category: '3. 전공정 (노란 조명)',
+    category: '2. 포토 (노란 조명)',
     titleKo: '포토 리소그래피 (노광)',
     titleEn: 'Photolithography (Yellow Room)',
     equipment: '스핀 코터 · 마스크 얼라이너 · ArF/EUV 스캐너 · 광학현미경',
     summary:
-      '감광액(PR)이 파란 빛과 자외선에 반응하지 않도록 노란 조명 아래에서 HMDS 처리→스핀 코팅→소프트 베이크→노광→PEB→현상→하드 베이크→현미경 검사를 진행합니다.',
+      '감광액(PR)이 파란 빛과 자외선에 반응하지 않도록 유리 칸막이 안 노란 조명 아래에서 HMDS 처리→스핀 코팅→소프트 베이크→노광→PEB→현상→하드 베이크→현미경 검사를 진행합니다.',
     keyTakeaway:
       '실제 팹에서는 ArF 액침(193nm)과 초고진공 반사형 거울 기반 EUV(13.5nm), 나노 선폭 측정용 CD-SEM을 사용합니다.',
     relatedBayId: 'photo',
   },
   {
     id: 'enc_etching',
-    category: '4. 전공정',
+    category: '3. 식각',
     titleKo: '식각 & 플라즈마 애싱',
     titleEn: 'Etching & Plasma Ashing',
     equipment: '습식 식각조 · ICP 건식 플라즈마 식각기 · 애셔',
@@ -1613,6 +1703,18 @@ export const PROCESS_ENCYCLOPEDIA: EncyclopediaEntry[] = [
     keyTakeaway:
       'O₂는 감광액을 CO₂·H₂O로 깨끗이 제거하지만, Ar은 물리 충돌로 표면 손상을 일으킬 수 있습니다.',
     relatedBayId: 'etching',
+  },
+  {
+    id: 'enc_deposition',
+    category: '4. 증착',
+    titleKo: '박막 증착 (PVD · CVD · ALD)',
+    titleEn: 'Thin-Film Deposition',
+    equipment: 'Co-Sputtering(PVD) · PECVD · ALD',
+    summary:
+      '스퍼터링(PVD)은 Ar⁺ 플라즈마로 타겟 원자를 튕겨 증착하며 금속 타겟은 DC, 절연체(산화물) 타겟은 RF 전원을 씁니다. CVD는 기체 화학반응, ALD는 전구체/퍼지 반복으로 원자 1층씩 쌓습니다.',
+    keyTakeaway:
+      '학교 Co-Sputtering 순서: 로드락→TMP 고진공→Ar 주입→스로틀 밸브→전원(DC/RF)→기판 회전→플라즈마 점화→증착!',
+    relatedBayId: 'deposition',
   },
   {
     id: 'enc_ion',
@@ -1685,6 +1787,18 @@ export const PROCESS_ENCYCLOPEDIA: EncyclopediaEntry[] = [
     keyTakeaway:
       '여린 실리콘 다이를 외부 충격·습기로부터 보호하고 메인보드와 신호를 주고받을 수 있게 해줍니다.',
     relatedBayId: 'packaging',
+  },
+  {
+    id: 'enc_transistor_ending',
+    category: '엔딩 · 소자 완성',
+    titleKo: '완성된 트랜지스터 (MOSFET) 동작',
+    titleEn: 'Finished Transistor & Gate Channel Control',
+    equipment: '완제품 칩 내부 나노 트랜지스터',
+    summary:
+      '산화(게이트 산화막), 증착·포토·식각(게이트), 이온주입(소스·드레인) 공정이 모여 하나의 트랜지스터가 됩니다. 게이트 전압을 켜면 아래 채널이 열려 전자가 소스에서 드레인으로 흐릅니다.',
+    keyTakeaway:
+      '수십억 개의 이 작은 트랜지스터 스위치가 켜지고 꺼지며 0과 1의 디지털 연산을 수행합니다.',
+    relatedBayId: 'transistor_ending',
   },
   {
     id: 'enc_safety',
@@ -1820,7 +1934,7 @@ export const CHEMICAL_CABINET_DATA = {
 };
 
 /**
- * [AI 선배 NPC] 구역별 컨텍스트 및 추천 질문
+ * [AI 안내 NPC] 구역별 컨텍스트 및 추천 질문
  */
 export interface ZoneContextInfo {
   id: string;
@@ -1855,9 +1969,9 @@ export const ZONE_CONTEXT_MAP: Record<string, ZoneContextInfo> = {
   },
   corridor: {
     id: 'corridor',
-    nameKo: '클린룸 중앙 복도 (Bay)',
-    nameEn: 'Cleanroom Central Corridor',
-    description: 'FFU 다운플로우, OHT 자동 반송 레일, ESD 접지 바닥, 수진 선배 FOUP 수령 구역',
+    nameKo: '정사각형 클린룸 실습실 중앙',
+    nameEn: 'Cleanroom Practice Lab Center',
+    description: 'FFU 다운플로우, OHT 자동 반송 레일, ESD 접지 바닥, 가운데 삼성전자 관계자와 FOUP 거치대 구역',
     quickQuestions: [
       '천장에 매달려 움직이는 OHT와 FOUP은 무엇인가요?',
       '클린룸에서 왜 뛰면 안 되나요?',
@@ -1877,8 +1991,8 @@ export const ZONE_CONTEXT_MAP: Record<string, ZoneContextInfo> = {
   },
   cleaning: {
     id: 'cleaning',
-    nameKo: '1번 세정 Bay',
-    nameEn: 'Wafer Cleaning Bay',
+    nameKo: '1번 세정 장비',
+    nameEn: 'Wafer Cleaning Station',
     description: '초순수(UPW)와 세정액으로 웨이퍼 표면의 파티클과 자연 산화막을 씻어내는 구역',
     quickQuestions: [
       '초순수(UPW)는 일반 수돗물과 어떻게 다른가요?',
@@ -1886,22 +2000,11 @@ export const ZONE_CONTEXT_MAP: Record<string, ZoneContextInfo> = {
       '장비 비상 정지(EMO) 버튼은 언제 어떻게 해제하나요?',
     ],
   },
-  deposition: {
-    id: 'deposition',
-    nameKo: '2번 증착 Bay',
-    nameEn: 'Thin-Film Deposition Bay',
-    description: 'Co-Sputtering(PVD), CVD, ALD로 나노 두께 박막을 입히는 구역',
-    quickQuestions: [
-      '스퍼터링에서 금속은 DC, 산화물은 RF 전원을 쓰는 이유가 뭔가요?',
-      'TMP 고진공을 먼저 만드는 이유는 무엇인가요?',
-      'CVD와 ALD(원자층 증착)는 어떤 차이가 있나요?',
-    ],
-  },
   photo: {
     id: 'photo',
-    nameKo: '3번 포토 Bay (옐로우 룸)',
+    nameKo: '2번 포토 구역 (옐로우 룸)',
     nameEn: 'Photolithography Yellow Room',
-    description: '500nm 이하 파장을 차단한 노란 조명 아래 감광액 도포·노광·현상·현미경 검사를 하는 구역',
+    description: '유리 칸막이 안 노란 조명 아래 감광액 도포·노광·현상·현미경 검사를 하는 구역',
     quickQuestions: [
       '포토 구역만 왜 노란색 조명을 쓰나요?',
       '스핀 코터 RPM이 빠를수록 막이 얇아지는 이유가 뭔가요?',
@@ -1910,13 +2013,24 @@ export const ZONE_CONTEXT_MAP: Record<string, ZoneContextInfo> = {
   },
   etching: {
     id: 'etching',
-    nameKo: '4번 식각 Bay',
-    nameEn: 'Plasma Etching Bay',
+    nameKo: '3번 식각 장비',
+    nameEn: 'Plasma Etching Station',
     description: '습식(등방성) vs 건식 플라즈마(이방성) 식각과 산소 플라즈마 애싱을 진행하는 구역',
     quickQuestions: [
       '등방성 식각과 이방성 식각의 차이가 뭔가요?',
       '식각 후 플라즈마 애싱에는 왜 산소(O₂) 가스를 쓰나요?',
       '아르곤(Ar) 가스로 애싱하면 왜 문제가 생기나요?',
+    ],
+  },
+  deposition: {
+    id: 'deposition',
+    nameKo: '4번 증착 장비',
+    nameEn: 'Thin-Film Deposition Station',
+    description: 'Co-Sputtering(PVD), CVD, ALD로 나노 두께 박막을 입히는 구역',
+    quickQuestions: [
+      '스퍼터링에서 금속은 DC, 산화물은 RF 전원을 쓰는 이유가 뭔가요?',
+      'TMP 고진공을 먼저 만드는 이유는 무엇인가요?',
+      'CVD와 ALD(원자층 증착)는 어떤 차이가 있나요?',
     ],
   },
   ion_implant: {

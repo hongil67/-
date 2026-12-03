@@ -1,34 +1,76 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, Cpu, Package, Sparkles, X } from 'lucide-react';
 import { PACKAGING_DATA } from '../../data/processSteps';
+import { MiniSimulationRequest } from '../../data/processAnimations';
 
 interface PackagingModalProps {
   alreadyCompleted: boolean;
   onCompletePackaging: () => void;
+  onTriggerMiniSimulation?: (req: MiniSimulationRequest) => void;
   onClose: () => void;
 }
+
+const PACKAGING_MINI_SIM_MAP: Record<
+  string,
+  { stepId: string; titleKo: string; summary: string }
+> = {
+  dicing: {
+    stepId: 'pack_1',
+    titleKo: '10-1. 웨이퍼 다이싱 (Wafer Dicing)',
+    summary: '다이아몬드 다이싱 블레이드가 절단선을 따라 웨이퍼를 개별 칩 단위로 잘라냈습니다.',
+  },
+  die_attach: {
+    stepId: 'pack_2',
+    titleKo: '10-2. 다이 어태치 (Die Attach)',
+    summary: '잘라낸 양품 칩을 패키지 기판 중앙에 접착 필름으로 단단히 부착했습니다.',
+  },
+  interconnect: {
+    stepId: 'pack_3',
+    titleKo: '10-3. 와이어 본딩 (Wire Bonding)',
+    summary: '가느다란 금선(Au)이 아치 모양으로 칩 패드와 패키지 기판 단자를 연결했습니다.',
+  },
+  molding: {
+    stepId: 'pack_4',
+    titleKo: '10-4. 에폭시 몰딩 (EMC Molding)',
+    summary: '검은 몰딩 수지(EMC)가 칩과 금선을 밀봉해 완제품 반도체 패키지가 완성되었습니다.',
+  },
+};
 
 export const PackagingModal: React.FC<PackagingModalProps> = ({
   alreadyCompleted,
   onCompletePackaging,
+  onTriggerMiniSimulation,
   onClose,
 }) => {
   const [stepIdx, setStepIdx] = useState(0);
   const [animating, setAnimating] = useState(false);
   const [stepCompleted, setStepCompleted] = useState(alreadyCompleted);
   const [bondType, setBondType] = useState<'wire' | 'bump'>('wire');
+  const triggerMiniSimRef = useRef(onTriggerMiniSimulation);
+  triggerMiniSimRef.current = onTriggerMiniSimulation;
 
   const steps = PACKAGING_DATA.steps;
   const currentStep = steps[stepIdx];
 
   useEffect(() => {
     if (!animating) return;
+    const activeId = currentStep.id;
     const t = window.setTimeout(() => {
       setAnimating(false);
       setStepCompleted(true);
+      const miniInfo = PACKAGING_MINI_SIM_MAP[activeId];
+      if (miniInfo) {
+        triggerMiniSimRef.current?.({
+          processId: 'packaging',
+          stepIds: [miniInfo.stepId],
+          customTitleKo: miniInfo.titleKo,
+          customChangeSummary: miniInfo.summary,
+          withDive: true,
+        });
+      }
     }, 950);
     return () => window.clearTimeout(t);
-  }, [animating]);
+  }, [animating, currentStep.id]);
 
   const handleRunStep = () => {
     setStepCompleted(false);

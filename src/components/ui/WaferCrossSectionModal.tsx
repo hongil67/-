@@ -1,263 +1,311 @@
-import React from 'react';
-import { CheckCircle2, Layers, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { CheckCircle2, Eye, EyeOff, Layers, Play, X } from 'lucide-react';
 import { FAB_BAYS, FabBayId } from '../../data/processSteps';
+import {
+  getCumulativeWaferState,
+  LAYER_COLOR_LEGEND,
+  SimulationProcessId,
+} from '../../data/processAnimations';
+import { WaferCrossSection3D } from '../three/WaferCrossSection3D';
 
 interface WaferCrossSectionModalProps {
   hasFoup: boolean;
   completedBays: FabBayId[];
+  packagingCompleted?: boolean;
+  onReplaySimulation?: (processId: SimulationProcessId) => void;
   onClose: () => void;
 }
 
 export const WaferCrossSectionModal: React.FC<WaferCrossSectionModalProps> = ({
   hasFoup,
   completedBays,
+  packagingCompleted = false,
+  onReplaySimulation,
   onClose,
 }) => {
+  const [showLabels, setShowLabels] = useState(true);
   const has = (id: FabBayId) => completedBays.includes(id);
+
+  const cumulativeState = useMemo(
+    () => getCumulativeWaferState(completedBays, packagingCompleted),
+    [completedBays, packagingCompleted]
+  );
+
+  const totalCompleted = completedBays.length + (packagingCompleted ? 1 : 0);
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/45"
+      className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-4 bg-slate-900/55"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-4xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-4">
+        <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
               <Layers className="w-5 h-5" />
             </div>
             <div>
               <div className="text-xs font-semibold text-sky-700">
-                Wafer Cross-Section Viewer · 25 Wafers in FOUP
+                3D Wafer Cross-Section Viewer · Cumulative Block
               </div>
-              <h2 className="text-lg font-bold text-slate-900">
-                내 웨이퍼 단면 보기 (적층 구조 변화)
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                내 웨이퍼 3D 단면 보기 (누적 적층 구조)
               </h2>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 transition-colors"
-            aria-label="닫기"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowLabels((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors ${
+                showLabels
+                  ? 'bg-sky-50 border-sky-300 text-sky-800'
+                  : 'bg-white border-slate-200 text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {showLabels ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+              <span>이름표</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 transition-colors"
+              aria-label="닫기"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto grid grid-cols-1 md:grid-cols-12 gap-5">
-          {/* Left: Live SVG Semiconductor Wafer Cross-Section */}
-          <div className="md:col-span-7 flex flex-col justify-between bg-slate-900 rounded-2xl p-4 border border-slate-800">
+        <div className="p-4 sm:p-5 overflow-y-auto grid grid-cols-1 md:grid-cols-12 gap-4">
+          {/* Left: Interactive 3D Semiconductor Wafer Cross-Section Block */}
+          <div className="md:col-span-7 flex flex-col justify-between bg-slate-900 rounded-2xl p-3.5 border border-slate-800">
             <div className="flex items-center justify-between text-xs text-slate-300 mb-2">
-              <span className="font-semibold">실시간 소자 단면도 (Cross-Section)</span>
-              <span className="font-mono-nums text-sky-400">
-                {completedBays.length} / {FAB_BAYS.length} 공정 반영
+              <span className="font-semibold">누적 3D 소자 단면 블록 (드래그·터치 회전)</span>
+              <span className="font-mono-nums text-sky-400 font-bold">
+                {totalCompleted} / 10 공정 반영
               </span>
             </div>
 
-            <svg
-              viewBox="0 0 420 270"
-              className="w-full h-auto rounded-xl bg-slate-950 border border-slate-800"
-              role="img"
-              aria-label="웨이퍼 반도체 소자 단면도"
-            >
-              {/* Subtle Grid */}
-              <defs>
-                <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-                  <path
-                    d="M 20 0 L 0 0 0 20"
-                    fill="none"
-                    stroke="rgba(148,163,184,0.08)"
-                    strokeWidth="1"
-                  />
-                </pattern>
-              </defs>
-              <rect width="420" height="270" fill="url(#grid)" />
+            <div className="relative w-full h-[300px] sm:h-[340px] rounded-xl overflow-hidden border border-slate-800 bg-slate-950">
+              <WaferCrossSection3D
+                baseState={cumulativeState}
+                visualPhase={null}
+                phaseProgress={1}
+                showLabels={showLabels}
+                className="w-full h-full"
+              />
 
-              {/* 0. Base Silicon Substrate (Always present) */}
-              <rect x="30" y="180" width="360" height="65" rx="4" fill="#475569" />
-              <text
-                x="210"
-                y="218"
-                textAnchor="middle"
-                fill="#E2E8F0"
-                fontSize="12"
-                fontWeight="700"
-              >
-                P-type Silicon Wafer 기판 (Si Substrate)
-              </text>
+              <div className="pointer-events-none absolute top-2.5 left-2.5 flex flex-wrap gap-1 max-w-[75%]">
+                {LAYER_COLOR_LEGEND.map((item) => (
+                  <span
+                    key={item.id}
+                    className="inline-flex items-center gap-1 rounded bg-slate-950/85 border border-slate-700/80 px-1.5 py-0.5 text-[10px] font-bold text-slate-200"
+                  >
+                    <span
+                      className="w-2 h-2 rounded-xs shrink-0"
+                      style={{ backgroundColor: item.color }}
+                    />
+                    <span>{item.labelKo}</span>
+                  </span>
+                ))}
+              </div>
 
-              {/* 1. Cleaning: Ultra-clean surface glow */}
-              {has('cleaning') && (
-                <rect x="30" y="176" width="360" height="4" fill="#38BDF8" />
-              )}
+              <div className="pointer-events-none absolute bottom-2 right-2 rounded bg-slate-950/88 border border-amber-500/40 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                실제 비율이 아닌 교육용 단순화 표현입니다
+              </div>
+            </div>
 
-              {/* 5. Ion Implantation: N+ Source / Drain Wells inside Si */}
-              {has('ion_implant') && (
-                <>
-                  <rect x="55" y="180" width="85" height="26" rx="4" fill="#A855F7" opacity="0.88" />
-                  <text x="97" y="197" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="700">
-                    N+ 도핑
-                  </text>
-                  <rect x="280" y="180" width="85" height="26" rx="4" fill="#A855F7" opacity="0.88" />
-                  <text x="322" y="197" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="700">
-                    N+ 도핑
-                  </text>
-                </>
-              )}
-
-              {/* 2. Deposition & 4. Etching: Oxide + Gate Layer */}
-              {has('deposition') && !has('etching') && (
-                <>
-                  {/* Full un-etched Oxide + Poly/Dielectric */}
-                  <rect x="30" y="160" width="360" height="16" fill="#818CF8" />
-                  <rect x="30" y="138" width="360" height="22" fill="#6366F1" />
-                  <text x="210" y="153" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="700">
-                    증착된 절연막(SiO₂) & 박막 (Deposition)
-                  </text>
-                </>
-              )}
-
-              {/* 3. Photolithography: Photoresist Pattern (Before Etching) */}
-              {has('photo') && !has('etching') && (
-                <>
-                  <rect x="155" y="114" width="110" height="24" rx="3" fill="#FBBF24" />
-                  <text x="210" y="130" textAnchor="middle" fill="#78350F" fontSize="10" fontWeight="800">
-                    감광액(PR) 노광 패턴
-                  </text>
-                </>
-              )}
-
-              {/* 4. Etching: Etched Gate Structure */}
-              {has('etching') && (
-                <>
-                  <rect x="155" y="160" width="110" height="16" fill="#818CF8" />
-                  <rect x="155" y="132" width="110" height="28" rx="2" fill="#F43F5E" />
-                  <text x="210" y="150" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="700">
-                    식각된 게이트(Gate)
-                  </text>
-                </>
-              )}
-
-              {/* 6. CMP: Planarized Interlayer Dielectric (ILD) */}
-              {has('cmp') && (
-                <>
-                  <path
-                    d="M 30 112 L 390 112 L 390 180 L 265 180 L 265 132 L 155 132 L 155 180 L 30 180 Z"
-                    fill="#14B8A6"
-                    opacity="0.45"
-                  />
-                  <line x1="30" y1="112" x2="390" y2="112" stroke="#5EEAD4" strokeWidth="3" />
-                  <text x="210" y="104" textAnchor="middle" fill="#5EEAD4" fontSize="10" fontWeight="700">
-                    CMP 평탄화 완료 (Planarized ILD)
-                  </text>
-                </>
-              )}
-
-              {/* 7. Metallization: Cu Via + Top Metal Interconnects */}
-              {has('metallization') && (
-                <>
-                  {/* Contact Vias down to N+ and Gate */}
-                  <rect x="88" y="88" width="18" height="92" fill="#F97316" />
-                  <rect x="201" y="88" width="18" height="44" fill="#F97316" />
-                  <rect x="314" y="88" width="18" height="92" fill="#F97316" />
-                  {/* Top Copper Metal Lines */}
-                  <rect x="55" y="68" width="90" height="20" rx="3" fill="#FB923C" />
-                  <rect x="165" y="68" width="90" height="20" rx="3" fill="#FB923C" />
-                  <rect x="275" y="68" width="90" height="20" rx="3" fill="#FB923C" />
-                  <text x="210" y="82" textAnchor="middle" fill="#FFF7ED" fontSize="10" fontWeight="800">
-                    구리 금속배선(Cu) & 비아(Via)
-                  </text>
-                </>
-              )}
-
-              {/* 8. Metrology Inspection Scan Beam */}
-              {has('metrology') && (
-                <g>
-                  <rect
-                    x="46"
-                    y="56"
-                    width="328"
-                    height="4"
-                    rx="2"
-                    fill="#38BDF8"
-                    opacity="0.85"
-                  />
-                  <text x="210" y="48" textAnchor="middle" fill="#38BDF8" fontSize="10" fontWeight="700">
-                    계측/검사(CD-SEM) 합격
-                  </text>
-                </g>
-              )}
-
-              {/* 9. EDS Test Probe Pins */}
-              {has('eds_test') && (
-                <g>
-                  <line x1="100" y1="26" x2="100" y2="68" stroke="#34D399" strokeWidth="3" />
-                  <line x1="210" y1="26" x2="210" y2="68" stroke="#34D399" strokeWidth="3" />
-                  <line x1="320" y1="26" x2="320" y2="68" stroke="#34D399" strokeWidth="3" />
-                  <rect x="135" y="10" width="150" height="20" rx="4" fill="#059669" />
-                  <text x="210" y="24" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="800">
-                    EDS 양품 판정 (PASS)
-                  </text>
-                </g>
-              )}
-            </svg>
-
-            <div className="mt-2.5 text-xs text-slate-400 leading-relaxed">
+            <div className="mt-2.5 text-xs text-slate-300 leading-relaxed">
               {!hasFoup && completedBays.length === 0
-                ? '아직 FOUP을 수령하지 않았습니다. 클린룸 복도의 수진 선배에게 웨이퍼 25장이 든 FOUP을 받아 공정을 시작하세요.'
-                : completedBays.length === 0
-                  ? '현재 세정 전 상태의 생 실리콘 웨이퍼입니다. 1번 세정 Bay부터 순서대로 로드포트에 올려보세요!'
-                  : `가장 최근 완료 공정: ${FAB_BAYS[completedBays.length - 1]?.waferLayerTitle}`}
+                ? '아직 FOUP을 수령하지 않았습니다. 클린룸 중앙의 FOUP 거치대에서 웨이퍼 25장이 든 FOUP을 받아 공정을 시작하세요.'
+                : packagingCompleted
+                  ? '10번 패키징까지 모두 완료되어 기판·와이어·에폭시 몰딩이 결합된 최종 완제품 칩 상태입니다.'
+                  : completedBays.length === 0
+                    ? '현재 세정 전 상태의 생 실리콘(Si) 웨이퍼입니다. 1번 세정 장비부터 시계 방향으로 진행해 보세요!'
+                    : `가장 최근 완료 공정: ${
+                        FAB_BAYS.find(
+                          (b) => b.id === completedBays[completedBays.length - 1]
+                        )?.waferLayerTitle ?? ''
+                      }`}
             </div>
           </div>
 
           {/* Right: Layer-by-Layer Checklist */}
-          <div className="md:col-span-5 space-y-2">
+          <div className="md:col-span-5 space-y-2 max-h-[430px] overflow-y-auto pr-1">
             <div className="text-xs font-bold text-slate-700 mb-1">
-              공정별 적층 히스토리 (Layer Stack)
+              공정별 적층 히스토리 (완료 공정 시뮬레이션 재시청 가능)
             </div>
             {FAB_BAYS.map((bay) => {
               const done = has(bay.id);
+              const oxidationUnlocked = has('cleaning') || has('photo');
               return (
-                <div
-                  key={bay.id}
-                  className={`p-2.5 rounded-xl border text-xs transition-colors ${
-                    done
-                      ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
-                      : 'bg-slate-50 border-slate-200 text-slate-400'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 font-bold">
-                    <span className="flex items-center gap-1.5">
-                      {done ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      ) : (
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: done ? '#10B981' : '#CBD5E1' }}
-                        />
-                      )}
-                      <span>
-                        {bay.order}. {bay.nameKo}
+                <React.Fragment key={bay.id}>
+                  <div
+                    className={`p-2.5 rounded-xl border text-xs transition-colors ${
+                      done
+                        ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+                        : 'bg-slate-50 border-slate-200 text-slate-400'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 font-bold">
+                      <span className="flex items-center gap-1.5">
+                        {done ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        ) : (
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0 bg-slate-300" />
+                        )}
+                        <span>
+                          {bay.order}. {bay.nameKo}
+                        </span>
                       </span>
-                    </span>
-                    <span className="text-[10px]">{done ? '적용됨' : '대기'}</span>
+                      {done && onReplaySimulation ? (
+                        <button
+                          type="button"
+                          onClick={() => onReplaySimulation(bay.id)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors"
+                        >
+                          <Play className="w-2.5 h-2.5" />
+                          <span>시뮬레이션</span>
+                        </button>
+                      ) : (
+                        <span className="text-[10px]">{done ? '적용됨' : '대기'}</span>
+                      )}
+                    </div>
+                    {done && (
+                      <div className="mt-1 text-[11px] text-emerald-800 leading-snug">
+                        {bay.waferLayerTitle}
+                      </div>
+                    )}
                   </div>
-                  {done && (
-                    <div className="mt-1 text-[11px] text-emerald-800 leading-snug">
-                      {bay.waferLayerTitle}
+
+                  {bay.id === 'cleaning' && (
+                    <div
+                      className={`p-2.5 rounded-xl border text-xs transition-colors ${
+                        oxidationUnlocked
+                          ? 'bg-sky-50/80 border-sky-200 text-sky-950'
+                          : 'bg-slate-50 border-slate-200 text-slate-400'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 font-bold">
+                        <span className="flex items-center gap-1.5">
+                          {oxidationUnlocked ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                          ) : (
+                            <span className="w-2.5 h-2.5 rounded-full shrink-0 bg-slate-300" />
+                          )}
+                          <span>열산화 (SiO₂ 산화막 성장)</span>
+                        </span>
+                        {oxidationUnlocked && onReplaySimulation ? (
+                          <button
+                            type="button"
+                            onClick={() => onReplaySimulation('oxidation')}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-bold transition-colors"
+                          >
+                            <Play className="w-2.5 h-2.5" />
+                            <span>시뮬레이션</span>
+                          </button>
+                        ) : (
+                          <span className="text-[10px]">
+                            {oxidationUnlocked ? '확인 가능' : '대기'}
+                          </span>
+                        )}
+                      </div>
+                      {oxidationUnlocked && (
+                        <div className="mt-1 text-[11px] text-sky-800 leading-snug">
+                          산소(O₂) 반응으로 실리콘 표면 위·아래로 SiO₂ 성장
+                        </div>
+                      )}
                     </div>
                   )}
-                </div>
+                </React.Fragment>
               );
             })}
+
+            {/* 10. Packaging */}
+            <div
+              className={`p-2.5 rounded-xl border text-xs transition-colors ${
+                packagingCompleted
+                  ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+                  : 'bg-slate-50 border-slate-200 text-slate-400'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 font-bold">
+                <span className="flex items-center gap-1.5">
+                  {packagingCompleted ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  ) : (
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0 bg-slate-300" />
+                  )}
+                  <span>10. 패키징 (Packaging)</span>
+                </span>
+                {packagingCompleted && onReplaySimulation ? (
+                  <button
+                    type="button"
+                    onClick={() => onReplaySimulation('packaging')}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors"
+                  >
+                    <Play className="w-2.5 h-2.5" />
+                    <span>시뮬레이션</span>
+                  </button>
+                ) : (
+                  <span className="text-[10px]">
+                    {packagingCompleted ? '적용됨' : '대기'}
+                  </span>
+                )}
+              </div>
+              {packagingCompleted && (
+                <div className="mt-1 text-[11px] text-emerald-800 leading-snug">
+                  10단계 · 패키지 기판 · 와이어 본딩 · EMC 몰딩 완료
+                </div>
+              )}
+            </div>
+
+            {/* Ending: Finished Transistor */}
+            <div
+              className={`p-2.5 rounded-xl border text-xs transition-colors ${
+                packagingCompleted
+                  ? 'bg-sky-50/80 border-sky-300 text-sky-950'
+                  : 'bg-slate-50 border-slate-200 text-slate-400'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 font-bold">
+                <span className="flex items-center gap-1.5">
+                  {packagingCompleted ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                  ) : (
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0 bg-slate-300" />
+                  )}
+                  <span>엔딩: 완성된 트랜지스터 (MOSFET)</span>
+                </span>
+                {packagingCompleted && onReplaySimulation ? (
+                  <button
+                    type="button"
+                    onClick={() => onReplaySimulation('transistor_ending')}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-bold transition-colors"
+                  >
+                    <Play className="w-2.5 h-2.5" />
+                    <span>시뮬레이션</span>
+                  </button>
+                ) : (
+                  <span className="text-[10px]">
+                    {packagingCompleted ? '확인 가능' : '대기'}
+                  </span>
+                )}
+              </div>
+              {packagingCompleted && (
+                <div className="mt-1 text-[11px] text-sky-800 leading-snug">
+                  소스·드레인·게이트·산화막·채널 & 게이트 전압 전자 흐름 제어
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>

@@ -1,17 +1,20 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, AlertTriangle, CheckCircle2, Cpu, Play, X } from 'lucide-react';
 import {
   EDS_TEST_DATA,
   FabBayDefinition,
   WAFER_MAP_DIES,
 } from '../../../data/processSteps';
+import { MiniSimulationRequest } from '../../../data/processAnimations';
 import { BayQuizSection } from './BayQuizSection';
 
 interface EdsTestBayModalProps {
   bay: FabBayDefinition;
   alreadyCompleted: boolean;
   processMistakes: number;
+  particleWaferHits?: number;
   onCompleteEds: (yieldPct: number, goodCount: number, totalCount: number) => void;
+  onTriggerMiniSimulation?: (req: MiniSimulationRequest) => void;
   onQuizAttempt?: (isCorrect: boolean) => void;
   safetySlot?: React.ReactNode;
   safetyLocked?: boolean;
@@ -23,7 +26,9 @@ export const EdsTestBayModal: React.FC<EdsTestBayModalProps> = ({
   bay,
   alreadyCompleted,
   processMistakes,
+  particleWaferHits = 0,
   onCompleteEds,
+  onTriggerMiniSimulation,
   onQuizAttempt,
   safetySlot,
   safetyLocked = false,
@@ -31,10 +36,12 @@ export const EdsTestBayModal: React.FC<EdsTestBayModalProps> = ({
   onClose,
 }) => {
   const totalDies = WAFER_MAP_DIES.length;
+  const triggerMiniSimRef = useRef(onTriggerMiniSimulation);
+  triggerMiniSimRef.current = onTriggerMiniSimulation;
 
-  // Deterministic spread of failed dies proportional to player's accumulated mistakes
+  // Deterministic spread of failed dies proportional to accumulated mistakes & particle wafer contamination
   const failedDieSet = useMemo(() => {
-    const defectCount = Math.min(totalDies - 4, processMistakes * 2);
+    const defectCount = Math.min(totalDies - 4, processMistakes * 2 + particleWaferHits);
     const set = new Set<number>();
     for (let i = 0; i < defectCount; i++) {
       // Pseudo-random deterministic scatter across the wafer
@@ -52,7 +59,7 @@ export const EdsTestBayModal: React.FC<EdsTestBayModalProps> = ({
       }
     }
     return set;
-  }, [processMistakes, totalDies]);
+  }, [particleWaferHits, processMistakes, totalDies]);
 
   const goodCount = totalDies - failedDieSet.size;
   const yieldPct = Number(((goodCount / totalDies) * 100).toFixed(1));
@@ -62,15 +69,22 @@ export const EdsTestBayModal: React.FC<EdsTestBayModalProps> = ({
 
   useEffect(() => {
     if (!scanning) return;
+    let count = 0;
     const timer = window.setInterval(() => {
-      setTestedCount((prev) => {
-        if (prev >= totalDies) {
-          window.clearInterval(timer);
-          setScanning(false);
-          return totalDies;
-        }
-        return prev + 1;
-      });
+      count += 1;
+      if (count >= totalDies) {
+        window.clearInterval(timer);
+        setTestedCount(totalDies);
+        setScanning(false);
+        triggerMiniSimRef.current?.({
+          processId: 'eds_test',
+          stepIds: ['eds_1', 'eds_2', 'eds_3'],
+          customTitleKo: '9. EDS 프로브 카드 전기 검사',
+          withDive: true,
+        });
+      } else {
+        setTestedCount(count);
+      }
     }, 65);
     return () => window.clearInterval(timer);
   }, [scanning, totalDies]);
@@ -239,6 +253,14 @@ export const EdsTestBayModal: React.FC<EdsTestBayModalProps> = ({
                     {processMistakes}회
                   </span>
                 </div>
+                {particleWaferHits > 0 && (
+                  <div className="flex justify-between text-xs text-slate-300">
+                    <span>파티클 몬스터 웨이퍼 오염</span>
+                    <span className="font-mono-nums font-bold text-rose-300">
+                      {particleWaferHits}회 (-{particleWaferHits}칩)
+                    </span>
+                  </div>
+                )}
                 {scanDone && (
                   <>
                     <div className="pt-2 border-t border-slate-700 flex justify-between text-xs">
@@ -265,11 +287,11 @@ export const EdsTestBayModal: React.FC<EdsTestBayModalProps> = ({
                 )}
               </div>
 
-              {processMistakes > 0 && (
+              {(processMistakes > 0 || particleWaferHits > 0) && (
                 <div className="p-2.5 rounded-xl bg-amber-950/60 border border-amber-700/60 text-[11px] text-amber-200 flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                   <span>
-                    앞선 공정·퀴즈에서 발생한 {processMistakes}회의 실수로 인해 빨간색 불량 칩{' '}
+                    앞선 공정·퀴즈 실수 {processMistakes}회 및 파티클 오염 {particleWaferHits}회로 인해 빨간색 불량 칩{' '}
                     {failedDieSet.size}개가 검출되었습니다.
                   </span>
                 </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -14,12 +14,21 @@ import {
   FabBayDefinition,
   SputterStepDef,
 } from '../../../data/processSteps';
+import { ChampionId } from '../../../data/champions';
+import {
+  DepositionMethodId,
+  MiniSimulationRequest,
+} from '../../../data/processAnimations';
 import { BayQuizSection } from './BayQuizSection';
 
 interface DepositionBayModalProps {
   bay: FabBayDefinition;
   alreadyCompleted: boolean;
+  championId?: ChampionId;
+  depositionMethod?: DepositionMethodId;
+  onDepositionMethodChange?: (method: DepositionMethodId) => void;
   onCompleteBay: (bayId: FabBayDefinition['id']) => void;
+  onTriggerMiniSimulation?: (req: MiniSimulationRequest) => void;
   onQuizAttempt?: (isCorrect: boolean) => void;
   onRecordMistake?: () => void;
   safetySlot?: React.ReactNode;
@@ -31,7 +40,11 @@ interface DepositionBayModalProps {
 export const DepositionBayModal: React.FC<DepositionBayModalProps> = ({
   bay,
   alreadyCompleted,
+  championId,
+  depositionMethod = 'pvd',
+  onDepositionMethodChange,
   onCompleteBay,
+  onTriggerMiniSimulation,
   onQuizAttempt,
   onRecordMistake,
   safetySlot,
@@ -39,7 +52,17 @@ export const DepositionBayModal: React.FC<DepositionBayModalProps> = ({
   onEquipmentAction,
   onClose,
 }) => {
+  const isSputty = championId === 'sputty';
+  const triggerMiniSimRef = useRef(onTriggerMiniSimulation);
+  triggerMiniSimRef.current = onTriggerMiniSimulation;
+  const [sputtyPreviewState, setSputtyPreviewState] = useState<'ready' | 'open' | 'used'>('ready');
   const [activeTab, setActiveTab] = useState<'sputter' | 'compare'>('sputter');
+  const [practicedMethod, setPracticedMethod] = useState<DepositionMethodId>(depositionMethod);
+
+  const selectPracticedMethod = (m: DepositionMethodId) => {
+    setPracticedMethod(m);
+    onDepositionMethodChange?.(m);
+  };
 
   // Co-Sputtering 8-step sequence state
   const [completedStepIdx, setCompletedStepIdx] = useState<number>(
@@ -80,6 +103,13 @@ export const DepositionBayModal: React.FC<DepositionBayModalProps> = ({
       if (pct >= 100) {
         window.clearInterval(timer);
         setDepositing(false);
+        triggerMiniSimRef.current?.({
+          processId: 'deposition',
+          depositionMethod: 'pvd',
+          stepIds: ['pvd_1', 'pvd_2', 'pvd_3'],
+          customTitleKo: '4-1. 스퍼터링 (PVD) 박막 증착',
+          withDive: true,
+        });
       }
     }, 45);
     return () => window.clearInterval(timer);
@@ -87,16 +117,23 @@ export const DepositionBayModal: React.FC<DepositionBayModalProps> = ({
 
   useEffect(() => {
     if (!cvdRunning) return;
+    const start = Date.now();
+    const duration = 1400;
     const timer = window.setInterval(() => {
-      setCvdFillPct((p) => {
-        if (p >= 100) {
-          window.clearInterval(timer);
-          setCvdRunning(false);
-          return 100;
-        }
-        return p + 5;
-      });
-    }, 70);
+      const pct = Math.min(100, ((Date.now() - start) / duration) * 100);
+      setCvdFillPct(Math.round(pct));
+      if (pct >= 100) {
+        window.clearInterval(timer);
+        setCvdRunning(false);
+        triggerMiniSimRef.current?.({
+          processId: 'deposition',
+          depositionMethod: 'cvd',
+          stepIds: ['cvd_1', 'cvd_2', 'cvd_3'],
+          customTitleKo: '4-2. CVD 화학기상증착',
+          withDive: true,
+        });
+      }
+    }, 45);
     return () => window.clearInterval(timer);
   }, [cvdRunning]);
 
@@ -117,6 +154,7 @@ export const DepositionBayModal: React.FC<DepositionBayModalProps> = ({
     }
 
     setCompletedStepIdx(idx + 1);
+    selectPracticedMethod('pvd');
     if (step.id === 'deposit') {
       setFilmThicknessPct(0);
       setDepositing(true);
@@ -138,12 +176,20 @@ export const DepositionBayModal: React.FC<DepositionBayModalProps> = ({
   };
 
   const handleAdvanceAldPhase = () => {
+    selectPracticedMethod('ald');
     if (aldPhase === 'A') setAldPhase('Purge1');
     else if (aldPhase === 'Purge1') setAldPhase('B');
     else if (aldPhase === 'B') setAldPhase('Purge2');
     else {
       setAldPhase('A');
       setAldCycles((c) => (c >= 4 ? 1 : c + 1));
+      triggerMiniSimRef.current?.({
+        processId: 'deposition',
+        depositionMethod: 'ald',
+        stepIds: ['ald_1', 'ald_2', 'ald_3', 'ald_4', 'ald_5'],
+        customTitleKo: '4-3. ALD 원자층증착 사이클',
+        withDive: true,
+      });
     }
   };
 
@@ -250,6 +296,59 @@ export const DepositionBayModal: React.FC<DepositionBayModalProps> = ({
                 </strong>
                 {DEPOSITION_BAY_DATA.sputterIntroCard.summary}
               </div>
+
+              {/* Sputty Champion Passive: One-Time 8-Step Sequence Preview */}
+              {isSputty && (
+                <div className="p-3 rounded-xl bg-sky-950 text-sky-100 border border-sky-400 space-y-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <strong className="text-amber-300">
+                        스퍼티 패시브 [원자층 레시피 내비]:
+                      </strong>{' '}
+                      스퍼터링 장비의 8단계 조작 순서를 1회 미리 확인할 수 있습니다.
+                    </div>
+                    {sputtyPreviewState === 'ready' && (
+                      <button
+                        type="button"
+                        onClick={() => setSputtyPreviewState('open')}
+                        className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold shrink-0"
+                      >
+                        조작 순서 1회 미리보기
+                      </button>
+                    )}
+                    {sputtyPreviewState === 'open' && (
+                      <button
+                        type="button"
+                        onClick={() => setSputtyPreviewState('used')}
+                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-200 font-bold shrink-0"
+                      >
+                        미리보기 닫기
+                      </button>
+                    )}
+                    {sputtyPreviewState === 'used' && (
+                      <span className="text-[11px] font-bold text-sky-300">
+                        미리보기 사용 완료 ✓
+                      </span>
+                    )}
+                  </div>
+
+                  {sputtyPreviewState === 'open' && (
+                    <div className="p-2.5 rounded-lg bg-slate-900/90 border border-sky-500/40 grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+                      {steps.map((st) => (
+                        <div
+                          key={st.id}
+                          className="px-2 py-1 rounded-md bg-sky-900/50 border border-sky-500/30 text-sky-100 font-semibold"
+                        >
+                          {st.order}. {st.titleKo}
+                        </div>
+                      ))}
+                      <div className="col-span-2 sm:col-span-4 text-[11px] text-amber-300 font-bold pt-1">
+                        핵심 팁: 5단계 전원 선택은 금속 타겟 = DC / 산화물(절연체) 타겟 = RF!
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Chamber Cross-Section Visualization + Pressure Gauge */}
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
@@ -552,6 +651,7 @@ export const DepositionBayModal: React.FC<DepositionBayModalProps> = ({
                     type="button"
                     disabled={cvdRunning}
                     onClick={() => {
+                      selectPracticedMethod('cvd');
                       setCvdFillPct(0);
                       setCvdRunning(true);
                     }}
@@ -605,6 +705,34 @@ export const DepositionBayModal: React.FC<DepositionBayModalProps> = ({
               </div>
             </div>
           )}
+
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-xs font-bold text-slate-700">
+              완료 시 시뮬레이션으로 볼 증착 방식 선택:
+            </span>
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  { id: 'pvd', label: '스퍼터링 (PVD)' },
+                  { id: 'cvd', label: 'CVD' },
+                  { id: 'ald', label: 'ALD' },
+                ] as const
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => selectPracticedMethod(m.id)}
+                  className={`px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors ${
+                    practicedMethod === m.id
+                      ? 'bg-indigo-600 border-indigo-600 text-white'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <BayQuizSection
             quiz={DEPOSITION_BAY_DATA.quiz}

@@ -1,12 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Droplets, Info, Sparkles, X } from 'lucide-react';
 import { CLEANING_BAY_DATA, FabBayDefinition } from '../../../data/processSteps';
+import { ChampionId } from '../../../data/champions';
+import { MiniSimulationRequest } from '../../../data/processAnimations';
 import { BayQuizSection } from './BayQuizSection';
 
 interface CleaningBayModalProps {
   bay: FabBayDefinition;
   alreadyCompleted: boolean;
+  championId?: ChampionId;
   onCompleteBay: (bayId: FabBayDefinition['id']) => void;
+  onTriggerMiniSimulation?: (req: MiniSimulationRequest) => void;
   onQuizAttempt?: (isCorrect: boolean) => void;
   safetySlot?: React.ReactNode;
   safetyLocked?: boolean;
@@ -17,30 +21,43 @@ interface CleaningBayModalProps {
 export const CleaningBayModal: React.FC<CleaningBayModalProps> = ({
   bay,
   alreadyCompleted,
+  championId,
   onCompleteBay,
+  onTriggerMiniSimulation,
   onQuizAttempt,
   safetySlot,
   safetyLocked = false,
   onEquipmentAction,
   onClose,
 }) => {
+  const isHepa = championId === 'hepa';
   const [washing, setWashing] = useState(false);
   const [progress, setProgress] = useState(alreadyCompleted ? 100 : 0);
+  const triggerMiniSimRef = useRef(onTriggerMiniSimulation);
+  triggerMiniSimRef.current = onTriggerMiniSimulation;
 
   useEffect(() => {
     if (!washing) return;
     const start = Date.now();
-    const duration = 1800;
+    const duration = isHepa ? 850 : 1800;
     const timer = window.setInterval(() => {
       const pct = Math.min(100, ((Date.now() - start) / duration) * 100);
       setProgress(pct);
       if (pct >= 100) {
         window.clearInterval(timer);
         setWashing(false);
+        triggerMiniSimRef.current?.({
+          processId: 'cleaning',
+          stepIds: ['clean_2', 'clean_3'],
+          customTitleKo: '1. 초순수(UPW) 웨이퍼 세정',
+          customChangeSummary:
+            '초순수와 세정액으로 웨이퍼 표면의 미세 먼지와 자연 산화막을 말끔히 제거했습니다.',
+          withDive: true,
+        });
       }
-    }, 40);
+    }, 35);
     return () => window.clearInterval(timer);
-  }, [washing]);
+  }, [isHepa, washing]);
 
   const cleaned = progress >= 100;
 
@@ -116,6 +133,18 @@ export const CleaningBayModal: React.FC<CleaningBayModalProps> = ({
               {CLEANING_BAY_DATA.sampleParams}
             </div>
           </div>
+
+          {isHepa && (
+            <div className="p-2.5 rounded-xl bg-cyan-950 text-cyan-100 border border-cyan-400 text-xs flex items-center justify-between gap-2">
+              <span>
+                <strong className="text-amber-300">헤파 패시브 [울파 돌풍 정화]:</strong>{' '}
+                초순수 세정 및 클린룸 파티클 몬스터 처치 속도가 <strong>2배</strong> 빨라집니다!
+              </span>
+              <span className="font-mono-nums font-bold text-cyan-300 shrink-0">
+                2x SPEED
+              </span>
+            </div>
+          )}
 
           {/* Interactive Cross-Section Cleaning Animation */}
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">

@@ -1,12 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Atom, CheckCircle2, Flame, Info, X } from 'lucide-react';
 import { FabBayDefinition, ION_IMPLANT_DATA } from '../../../data/processSteps';
+import { ChampionId } from '../../../data/champions';
+import { MiniSimulationRequest } from '../../../data/processAnimations';
 import { BayQuizSection } from './BayQuizSection';
 
 interface IonImplantBayModalProps {
   bay: FabBayDefinition;
   alreadyCompleted: boolean;
+  championId?: ChampionId;
   onCompleteBay: (bayId: FabBayDefinition['id']) => void;
+  onTriggerMiniSimulation?: (req: MiniSimulationRequest) => void;
   onQuizAttempt?: (isCorrect: boolean) => void;
   safetySlot?: React.ReactNode;
   safetyLocked?: boolean;
@@ -17,35 +21,72 @@ interface IonImplantBayModalProps {
 export const IonImplantBayModal: React.FC<IonImplantBayModalProps> = ({
   bay,
   alreadyCompleted,
+  championId,
   onCompleteBay,
+  onTriggerMiniSimulation,
   onQuizAttempt,
   safetySlot,
   safetyLocked = false,
   onEquipmentAction,
   onClose,
 }) => {
+  const isDopan = championId === 'dopan';
+  const targetMinKev = isDopan ? 35 : 55;
+  const targetMaxKev = isDopan ? 95 : 75;
+  const triggerMiniSimRef = useRef(onTriggerMiniSimulation);
+  triggerMiniSimRef.current = onTriggerMiniSimulation;
+
   const [dopantId, setDopantId] = useState<'P' | 'B'>('P');
   const [energyKev, setEnergyKev] = useState<number>(ION_IMPLANT_DATA.defaultEnergyKev);
   const [implanting, setImplanting] = useState(false);
   const [implanted, setImplanted] = useState(alreadyCompleted);
+  const [depthMissMsg, setDepthMissMsg] = useState<string | null>(null);
   const [annealing, setAnnealing] = useState(false);
   const [annealed, setAnnealed] = useState(alreadyCompleted);
+
+  const inTargetDepthBand = energyKev >= targetMinKev && energyKev <= targetMaxKev;
 
   useEffect(() => {
     if (!implanting) return;
     const t = window.setTimeout(() => {
       setImplanting(false);
-      setImplanted(true);
+      if (energyKev >= targetMinKev && energyKev <= targetMaxKev) {
+        setImplanted(true);
+        setDepthMissMsg(null);
+        triggerMiniSimRef.current?.({
+          processId: 'ion_implant',
+          stepIds: ['ion_1', 'ion_2'],
+          customTitleKo: '5-1. 이온 빔 가속 주입 & 깊이 분포',
+          customChangeSummary:
+            '가속된 이온이 마스크 밖 실리콘 특정 깊이(Rp)에 집중 주입되었고, 충돌로 실리콘 원자 배열이 일시 흐트러졌습니다.',
+          withDive: true,
+        });
+      } else {
+        setImplanted(false);
+        setDepthMissMsg(
+          energyKev < targetMinKev
+            ? `에너지(${energyKev} keV)가 너무 낮아 이온이 표면에 얕게 박혔습니다! 목표 범위(${targetMinKev}~${targetMaxKev} keV)로 올려 다시 주입하세요.`
+            : `에너지(${energyKev} keV)가 너무 높아 목표 접합 깊이(${targetMinKev}~${targetMaxKev} keV)를 지나쳤습니다! 낮춰서 다시 주입하세요.`
+        );
+      }
       setAnnealed(false);
     }, 1000);
     return () => window.clearTimeout(t);
-  }, [implanting]);
+  }, [energyKev, implanting, targetMaxKev, targetMinKev]);
 
   useEffect(() => {
     if (!annealing) return;
     const t = window.setTimeout(() => {
       setAnnealing(false);
       setAnnealed(true);
+      triggerMiniSimRef.current?.({
+        processId: 'ion_implant',
+        stepIds: ['ion_3'],
+        customTitleKo: '5-2. 고온 열처리(어닐링) & 도펀트 활성화',
+        customChangeSummary:
+          '어닐링 열처리로 실리콘 원자 배열이 다시 반듯하게 정렬되고 주입 영역이 전기적으로 활성화되었습니다.',
+        withDive: true,
+      });
     }, 1000);
     return () => window.clearTimeout(t);
   }, [annealing]);
@@ -54,11 +95,15 @@ export const IonImplantBayModal: React.FC<IonImplantBayModalProps> = ({
     ION_IMPLANT_DATA.dopants.find((d) => d.id === dopantId) ??
     ION_IMPLANT_DATA.dopants[0];
 
-  // Map energy (10..120 keV) -> Silicon penetration depth offset (12..62 px below y=64)
-  const depthRatio =
-    (energyKev - ION_IMPLANT_DATA.energyMinKev) /
-    (ION_IMPLANT_DATA.energyMaxKev - ION_IMPLANT_DATA.energyMinKev);
-  const targetDepthY = 74 + depthRatio * 46;
+  const kevToY = (kev: number) => {
+    const ratio =
+      (kev - ION_IMPLANT_DATA.energyMinKev) /
+      (ION_IMPLANT_DATA.energyMaxKev - ION_IMPLANT_DATA.energyMinKev);
+    return 74 + ratio * 46;
+  };
+  const targetDepthY = kevToY(energyKev);
+  const bandTopY = kevToY(targetMinKev);
+  const bandBottomY = kevToY(targetMaxKev);
 
   return (
     <div
@@ -119,6 +164,19 @@ export const IonImplantBayModal: React.FC<IonImplantBayModalProps> = ({
             {ION_IMPLANT_DATA.cardSummary}
           </div>
 
+          {/* Dopan Passive Indicator */}
+          {isDopan && (
+            <div className="p-2.5 rounded-xl bg-orange-950 text-orange-100 border border-orange-400 text-xs flex items-center justify-between gap-2">
+              <span>
+                <strong className="text-amber-300">도펀 패시브 [이온 빔 집속 렌즈]:</strong>{' '}
+                이온주입 목표 깊이 정답 범위가 <strong>3배 (35 ~ 95 keV)</strong>로 확장되었습니다!
+              </span>
+              <span className="font-mono-nums font-bold text-amber-200 shrink-0">
+                35~95 keV
+              </span>
+            </div>
+          )}
+
           {/* Interactive Beam + Energy Slider */}
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -139,7 +197,7 @@ export const IonImplantBayModal: React.FC<IonImplantBayModalProps> = ({
                 ))}
               </div>
               <span className="font-mono-nums text-xs font-bold text-purple-700">
-                가속 에너지: {energyKev} keV (예상 깊이 약 {Math.round(energyKev * 1.4)} nm)
+                목표: {targetMinKev}~{targetMaxKev} keV · 현재: {energyKev} keV ({inTargetDepthBand ? '적정 깊이 ✓' : '범위 조정 필요'})
               </span>
             </div>
 
@@ -155,6 +213,30 @@ export const IonImplantBayModal: React.FC<IonImplantBayModalProps> = ({
               {/* Silicon Substrate */}
               <rect x="30" y="64" width="340" height="80" rx="4" fill="#334155" />
 
+              {/* Target Junction Depth Band */}
+              <rect
+                x="35"
+                y={bandTopY}
+                width="115"
+                height={Math.max(8, bandBottomY - bandTopY)}
+                fill="#10B981"
+                opacity="0.22"
+                stroke="#34D399"
+                strokeWidth="1"
+                strokeDasharray="3 2"
+              />
+              <rect
+                x="250"
+                y={bandTopY}
+                width="115"
+                height={Math.max(8, bandBottomY - bandTopY)}
+                fill="#10B981"
+                opacity="0.22"
+                stroke="#34D399"
+                strokeWidth="1"
+                strokeDasharray="3 2"
+              />
+
               {/* Gate Mask Blocking Center Channel */}
               <rect x="155" y="34" width="90" height="30" rx="2" fill="#F43F5E" />
               <text x="200" y="53" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="700">
@@ -167,9 +249,9 @@ export const IonImplantBayModal: React.FC<IonImplantBayModalProps> = ({
                 y1={targetDepthY}
                 x2="150"
                 y2={targetDepthY}
-                stroke="#94A3B8"
+                stroke={inTargetDepthBand ? '#6EE7B7' : '#FCA5A5'}
                 strokeDasharray="4 3"
-                strokeWidth="1"
+                strokeWidth="1.5"
               />
               <line
                 x1="250"
@@ -273,10 +355,18 @@ export const IonImplantBayModal: React.FC<IonImplantBayModalProps> = ({
               />
               <div className="flex justify-between text-[11px] text-slate-500">
                 <span>10 keV (표면 얕게 주입)</span>
-                <span>60 keV (중간 깊이)</span>
+                <span className="font-bold text-emerald-700">
+                  초록 목표 구간 ({targetMinKev}~{targetMaxKev} keV)
+                </span>
                 <span>120 keV (깊숙이 주입)</span>
               </div>
             </div>
+
+            {depthMissMsg && (
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-900">
+                {depthMissMsg}
+              </div>
+            )}
 
             {/* Action Buttons: Step 1 Implant -> Step 2 Anneal */}
             <div className="flex flex-wrap gap-2.5 pt-1">

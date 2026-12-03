@@ -1,12 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Disc, Info, X } from 'lucide-react';
 import { CMP_DATA, FabBayDefinition } from '../../../data/processSteps';
+import { MiniSimulationRequest } from '../../../data/processAnimations';
 import { BayQuizSection } from './BayQuizSection';
 
 interface CmpBayModalProps {
   bay: FabBayDefinition;
   alreadyCompleted: boolean;
   onCompleteBay: (bayId: FabBayDefinition['id']) => void;
+  onTriggerMiniSimulation?: (req: MiniSimulationRequest) => void;
   onQuizAttempt?: (isCorrect: boolean) => void;
   safetySlot?: React.ReactNode;
   safetyLocked?: boolean;
@@ -18,6 +20,7 @@ export const CmpBayModal: React.FC<CmpBayModalProps> = ({
   bay,
   alreadyCompleted,
   onCompleteBay,
+  onTriggerMiniSimulation,
   onQuizAttempt,
   safetySlot,
   safetyLocked = false,
@@ -26,6 +29,8 @@ export const CmpBayModal: React.FC<CmpBayModalProps> = ({
 }) => {
   const [polishing, setPolishing] = useState(false);
   const [pct, setPct] = useState(alreadyCompleted ? 100 : 0);
+  const triggerMiniSimRef = useRef(onTriggerMiniSimulation);
+  triggerMiniSimRef.current = onTriggerMiniSimulation;
 
   useEffect(() => {
     if (!polishing) return;
@@ -37,6 +42,12 @@ export const CmpBayModal: React.FC<CmpBayModalProps> = ({
       if (next >= 100) {
         window.clearInterval(timer);
         setPolishing(false);
+        triggerMiniSimRef.current?.({
+          processId: 'cmp',
+          stepIds: ['cmp_1', 'cmp_2', 'cmp_3'],
+          customTitleKo: '6. CMP 패드 & 슬러리 평탄화',
+          withDive: true,
+        });
       }
     }, 45);
     return () => window.clearInterval(timer);

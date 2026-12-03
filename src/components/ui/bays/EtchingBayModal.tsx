@@ -1,16 +1,21 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Flame, Info, Scissors, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Clock, Flame, Info, Scissors, Timer, X } from 'lucide-react';
 import {
   AshingGasId,
   ETCHING_BAY_DATA,
   FabBayDefinition,
 } from '../../../data/processSteps';
+import { ChampionId } from '../../../data/champions';
+import { MiniSimulationRequest } from '../../../data/processAnimations';
 import { BayQuizSection } from './BayQuizSection';
+import { useQuizAssist } from '../QuizAssistContext';
 
 interface EtchingBayModalProps {
   bay: FabBayDefinition;
   alreadyCompleted: boolean;
+  championId?: ChampionId;
   onCompleteBay: (bayId: FabBayDefinition['id']) => void;
+  onTriggerMiniSimulation?: (req: MiniSimulationRequest) => void;
   onQuizAttempt?: (isCorrect: boolean) => void;
   onRecordMistake?: () => void;
   safetySlot?: React.ReactNode;
@@ -22,7 +27,9 @@ interface EtchingBayModalProps {
 export const EtchingBayModal: React.FC<EtchingBayModalProps> = ({
   bay,
   alreadyCompleted,
+  championId,
   onCompleteBay,
+  onTriggerMiniSimulation,
   onQuizAttempt,
   onRecordMistake,
   safetySlot,
@@ -30,9 +37,18 @@ export const EtchingBayModal: React.FC<EtchingBayModalProps> = ({
   onEquipmentAction,
   onClose,
 }) => {
-  // Part 1: Wet vs Dry comparison animation
+  const { timeBoostTokens, consumeTimeBoostToken } = useQuizAssist();
+  const isArgon = championId === 'argon';
+  const maxEtchSeconds = isArgon ? 20 : 10;
+  const triggerMiniSimRef = useRef(onTriggerMiniSimulation);
+  triggerMiniSimRef.current = onTriggerMiniSimulation;
+
+  // Part 1: Wet vs Dry comparison animation + interactive Endpoint Detection (EPD) timer window
   const [etching, setEtching] = useState(false);
   const [etchPct, setEtchPct] = useState(alreadyCompleted ? 100 : 0);
+  const [etchCaptured, setEtchCaptured] = useState(alreadyCompleted);
+  const [etchTimeLeft, setEtchTimeLeft] = useState<number>(maxEtchSeconds);
+  const [etchTimedOut, setEtchTimedOut] = useState(false);
 
   // Part 2: Plasma Ashing gas selection
   const [selectedGas, setSelectedGas] = useState<AshingGasId>('O2');
@@ -43,18 +59,29 @@ export const EtchingBayModal: React.FC<EtchingBayModalProps> = ({
 
   useEffect(() => {
     if (!etching) return;
-    const start = Date.now();
-    const duration = 1800;
+    let lastTick = Date.now();
+    let elapsedMs = 0;
+    const rampDurationMs = 1800;
     const timer = window.setInterval(() => {
-      const pct = Math.min(100, ((Date.now() - start) / duration) * 100);
+      const now = Date.now();
+      const dtSec = (now - lastTick) / 1000;
+      lastTick = now;
+      elapsedMs += dtSec * 1000;
+      const pct = Math.min(100, (elapsedMs / rampDurationMs) * 100);
       setEtchPct(pct);
-      if (pct >= 100) {
-        window.clearInterval(timer);
-        setEtching(false);
-      }
+      setEtchTimeLeft((prev) => {
+        const next = Math.max(0, prev - dtSec);
+        if (next <= 0) {
+          window.clearInterval(timer);
+          setEtching(false);
+          setEtchTimedOut(true);
+          onRecordMistake?.();
+        }
+        return next;
+      });
     }, 45);
     return () => window.clearInterval(timer);
-  }, [etching]);
+  }, [etching, onRecordMistake]);
 
   useEffect(() => {
     if (!ashingRunning) return;
@@ -63,12 +90,21 @@ export const EtchingBayModal: React.FC<EtchingBayModalProps> = ({
       setAshingGasTested(selectedGas);
       if (selectedGas === 'Ar') {
         onRecordMistake?.();
+      } else if (selectedGas === 'O2') {
+        triggerMiniSimRef.current?.({
+          processId: 'etching',
+          stepIds: ['etch_3'],
+          customTitleKo: '3-2. 산소(O₂) 플라즈마 애싱 (감광액 제거)',
+          customChangeSummary:
+            '산소 플라즈마가 남은 감광액(PR)을 태워 없애고 수직 패턴이 새겨진 산화막만 남겼습니다.',
+          withDive: true,
+        });
       }
     }, 950);
     return () => window.clearTimeout(t);
   }, [ashingRunning, selectedGas, onRecordMistake]);
 
-  const etchDone = etchPct >= 100;
+  const etchDone = etchCaptured && etchPct >= 100;
   const prStrippedCleanly = ashingGasTested === 'O2' || alreadyCompleted;
   const currentGasInfo = ETCHING_BAY_DATA.ashingGases.find(
     (g) => g.id === (ashingGasTested ?? selectedGas)
@@ -131,26 +167,94 @@ export const EtchingBayModal: React.FC<EtchingBayModalProps> = ({
           <div className={safetyLocked ? 'pointer-events-none opacity-45 space-y-4' : 'space-y-4'}>
           {/* Part 1: Side-by-Side Wet vs Dry Comparison Animation */}
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            {isArgon && (
+              <div className="p-2.5 rounded-xl bg-purple-950 text-purple-100 border border-purple-400 text-xs flex items-center justify-between gap-2">
+                <span>
+                  <strong className="text-amber-300">아르곤 패시브 [이방성 시간 가속]:</strong>{' '}
+                  식각 정밀 제어(EPD) 미니게임 제한 시간이 <strong>2배 (10초 → 20초)</strong>로 늘어났습니다!
+                </span>
+                <span className="font-mono-nums font-bold text-purple-200 shrink-0">
+                  20.0s
+                </span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs sm:text-sm font-extrabold text-slate-900">
                 1단계: {ETCHING_BAY_DATA.wetVsDry.title}
               </div>
-              <button
-                type="button"
-                disabled={etching}
-                onClick={() => {
-                  setEtchPct(0);
-                  setEtching(true);
-                }}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:bg-rose-400 text-white text-xs font-bold"
-              >
-                {etching
-                  ? `식각 비교 중 (${Math.round(etchPct)}%)`
-                  : etchDone
-                    ? '다시 식각 비교하기'
-                    : '습식 vs 건식 동시에 식각 실행'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {etching && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 text-amber-300 font-mono-nums text-xs font-bold">
+                    <Clock className="w-3.5 h-3.5" />
+                    {etchTimeLeft.toFixed(1)}s
+                  </span>
+                )}
+                {etching && timeBoostTokens > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (consumeTimeBoostToken()) {
+                        setEtchTimeLeft((t) => t + 10);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-extrabold transition-colors"
+                  >
+                    <Timer className="w-3.5 h-3.5" />
+                    <span>시간 +10초 ({timeBoostTokens})</span>
+                  </button>
+                )}
+                {!etching ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEtchPct(0);
+                      setEtchCaptured(false);
+                      setEtchTimedOut(false);
+                      setEtchTimeLeft(maxEtchSeconds);
+                      setEtching(true);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+                  >
+                    {etchDone
+                      ? '다시 식각 비교하기'
+                      : `습식 vs 건식 동시에 식각 실행 (${maxEtchSeconds}초 제한)`}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={etchPct < 95}
+                    onClick={() => {
+                      setEtching(false);
+                      setEtchCaptured(true);
+                      triggerMiniSimRef.current?.({
+                        processId: 'etching',
+                        stepIds: ['etch_1', 'etch_2'],
+                        customTitleKo: '3-1. 플라즈마 수직 식각 & 습식 언더컷 비교',
+                        customChangeSummary:
+                          '보라색 플라즈마 이온이 산화막을 아래로 곧게 깎아내어 습식 식각의 언더컷 없이 정밀 패턴을 만들었습니다.',
+                        withDive: true,
+                      });
+                    }}
+                    className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-colors ${
+                      etchPct >= 95
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                        : 'bg-slate-300 text-slate-600 cursor-not-allowed'
+                    }`}
+                  >
+                    {etchPct >= 95
+                      ? '엔드포인트(100%) 포착 · 식각 정지!'
+                      : `식각 진행 중 (${Math.round(etchPct)}%)`}
+                  </button>
+                )}
+              </div>
             </div>
+
+            {etchTimedOut && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-300 text-xs font-bold text-rose-900">
+                제한 시간({maxEtchSeconds}초)이 초과되어 과식각(Over-etch)이 발생했습니다! 다시 실행 버튼을 눌러 정지시켜 주세요.
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Left: Wet Etching (Isotropic) */}

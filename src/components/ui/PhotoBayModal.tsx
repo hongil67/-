@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Eye,
   Flame,
+  Lightbulb,
   Microscope,
   RotateCcw,
   ScanLine,
@@ -17,16 +18,21 @@ import {
   PHOTO_BAY_PARAMS,
   PHOTO_LITHO_STEPS,
 } from '../../data/processSteps';
+import { ChampionId } from '../../data/champions';
+import { MiniSimulationRequest } from '../../data/processAnimations';
 import {
   EquipmentSafetyBar,
   useEquipmentSafety,
 } from './EquipmentSafetyBar';
+import { useQuizAssist } from './QuizAssistContext';
 
 interface PhotoBayModalProps {
   alreadyCompleted: boolean;
   eStopConfirmed: boolean;
+  championId?: ChampionId;
   onConfirmEStop: (bayId: FabBayId) => void;
   onCompletePhotoBay: () => void;
+  onTriggerMiniSimulation?: (req: MiniSimulationRequest) => void;
   onQuizAttempt?: (isCorrect: boolean) => void;
   onRecordMistake?: () => void;
   onClose: () => void;
@@ -35,12 +41,18 @@ interface PhotoBayModalProps {
 export const PhotoBayModal: React.FC<PhotoBayModalProps> = ({
   alreadyCompleted,
   eStopConfirmed,
+  championId,
   onConfirmEStop,
   onCompletePhotoBay,
+  onTriggerMiniSimulation,
   onQuizAttempt,
   onRecordMistake,
   onClose,
 }) => {
+  const triggerMiniSimRef = useRef(onTriggerMiniSimulation);
+  triggerMiniSimRef.current = onTriggerMiniSimulation;
+  const { forgiveWrongAttempt, hintTokens, consumeHintToken } = useQuizAssist();
+  const [revealedQuizSteps, setRevealedQuizSteps] = useState<number[]>([]);
   const safety = useEquipmentSafety({
     bayId: 'photo',
     eStopConfirmed,
@@ -119,6 +131,14 @@ export const PhotoBayModal: React.FC<PhotoBayModalProps> = ({
     const t = window.setTimeout(() => {
       setSpinning(false);
       setStepActionDone(true);
+      triggerMiniSimRef.current?.({
+        processId: 'photo',
+        stepIds: ['photo_1'],
+        customTitleKo: '2-2. 포토 — 스핀 코팅 (Spin Coating)',
+        customChangeSummary:
+          '웨이퍼 회전 원심력으로 주황색 감광액(PR)이 얇고 균일한 막으로 코팅되었습니다.',
+        withDive: true,
+      });
     }, 1100);
     return () => window.clearTimeout(t);
   }, [spinning]);
@@ -126,16 +146,25 @@ export const PhotoBayModal: React.FC<PhotoBayModalProps> = ({
   // Step 4 Scanner die-by-die animation
   useEffect(() => {
     if (!isScanning) return;
+    let count = 0;
     const interval = window.setInterval(() => {
-      setScannedDies((prev) => {
-        if (prev >= 16) {
-          window.clearInterval(interval);
-          setIsScanning(false);
-          setStepActionDone(true);
-          return 16;
-        }
-        return prev + 1;
-      });
+      count += 1;
+      if (count >= 16) {
+        window.clearInterval(interval);
+        setScannedDies(16);
+        setIsScanning(false);
+        setStepActionDone(true);
+        triggerMiniSimRef.current?.({
+          processId: 'photo',
+          stepIds: ['photo_3'],
+          customTitleKo: '2-4. 포토 — 스캐너 자외선 노광 (Exposure)',
+          customChangeSummary:
+            '노광 빛이 마스크의 열린 틈을 통과해 빛을 받은 감광액 영역이 화학적으로 변화했습니다.',
+          withDive: true,
+        });
+      } else {
+        setScannedDies(count);
+      }
     }, 140);
     return () => window.clearInterval(interval);
   }, [isScanning]);
@@ -147,6 +176,14 @@ export const PhotoBayModal: React.FC<PhotoBayModalProps> = ({
       setDeveloping(false);
       setDeveloped(true);
       setStepActionDone(true);
+      triggerMiniSimRef.current?.({
+        processId: 'photo',
+        stepIds: ['photo_4'],
+        customTitleKo: '2-6. 포토 — 현상 (Develop · 포지티브 감광액)',
+        customChangeSummary:
+          '현상액이 빛을 받은 감광액만 녹여내어 산화막 위에 선명한 회로 패턴이 드러났습니다.',
+        withDive: true,
+      });
     }, 1100);
     return () => window.clearTimeout(t);
   }, [developing]);
@@ -177,6 +214,14 @@ export const PhotoBayModal: React.FC<PhotoBayModalProps> = ({
       if (isAligned) {
         setAlignerOutcome('ok');
         setStepActionDone(true);
+        triggerMiniSimRef.current?.({
+          processId: 'photo',
+          stepIds: ['photo_3'],
+          customTitleKo: '2-4. 포토 — 자외선 노광 (Exposure)',
+          customChangeSummary:
+            '정밀 정렬 후 자외선 빛이 마스크를 통과해 빛을 받은 감광액 색이 옅게 변했습니다.',
+          withDive: true,
+        });
       } else {
         setAlignerOutcome('misaligned');
         onRecordMistake?.();
@@ -194,14 +239,33 @@ export const PhotoBayModal: React.FC<PhotoBayModalProps> = ({
     } else {
       setSbResult('ok');
       setStepActionDone(true);
+      triggerMiniSimRef.current?.({
+        processId: 'photo',
+        stepIds: ['photo_2'],
+        customTitleKo: '2-3. 포토 — 소프트 베이크 (Soft Bake)',
+        customChangeSummary:
+          '적정 열처리로 감광액 속 용매가 증발하며 막이 균일하게 안정화되었습니다.',
+        withDive: true,
+      });
     }
   };
 
   const handleAnswerQuiz = (choice: boolean) => {
+    if (quizAnswerCorrect !== null) return;
     setQuizSelected(choice);
     const isCorrect = choice === currentStep.quiz.answer;
     setQuizAnswerCorrect(isCorrect);
     onQuizAttempt?.(isCorrect);
+  };
+
+  const handleRetryQuiz = () => {
+    setQuizSelected(null);
+    setQuizAnswerCorrect(null);
+  };
+
+  const handleSkipQuizAndAdvance = () => {
+    forgiveWrongAttempt();
+    handleAdvanceStep();
   };
 
   // Alignment mark offset calculation for Left & Right microscope views
@@ -360,6 +424,14 @@ export const PhotoBayModal: React.FC<PhotoBayModalProps> = ({
                   onClick={() => {
                     setHmdsApplied(true);
                     setStepActionDone(true);
+                    triggerMiniSimRef.current?.({
+                      processId: 'oxidation',
+                      stepIds: ['ox_1', 'ox_2', 'ox_3'],
+                      customTitleKo: '2-1. 열산화막(SiO₂) 성장 & HMDS 표면 준비',
+                      customChangeSummary:
+                        '실리콘 표면 위아래로 균일한 하늘색 산화막(SiO₂)이 자라고, HMDS 처리로 감광액 밀착 준비가 끝났습니다.',
+                      withDive: true,
+                    });
                   }}
                   className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors ${
                     hmdsApplied
@@ -585,6 +657,35 @@ export const PhotoBayModal: React.FC<PhotoBayModalProps> = ({
 
               {exposureMode === 'aligner' ? (
                 <div className="p-4 rounded-2xl bg-amber-50/50 border border-amber-200 space-y-3">
+                  {/* Lumen Champion Passive: Alignment Mark Position Hint */}
+                  {championId === 'lumen' && (
+                    <div className="p-3 rounded-xl bg-violet-950 text-violet-100 border border-violet-400 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <strong className="text-amber-300">
+                          루멘 패시브 [EUV 정렬 조준경]:
+                        </strong>{' '}
+                        {Math.abs(alignX) <= 3 &&
+                        Math.abs(alignY) <= 3 &&
+                        Math.abs(alignTheta) <= 1.5
+                          ? '정렬 범위(±3 μm, ±1.5°) 안에 들어왔습니다! 지금 바로 자외선 노광을 시작하세요.'
+                          : `보라색 점선 조준선을 따라 이동하세요 → 권장 보정: X ${
+                              alignX === 0 ? '0' : alignX > 0 ? `-${alignX}` : `+${Math.abs(alignX)}`
+                            } μm · Y ${
+                              alignY === 0 ? '0' : alignY > 0 ? `-${alignY}` : `+${Math.abs(alignY)}`
+                            } μm · θ ${
+                              alignTheta === 0
+                                ? '0'
+                                : alignTheta > 0
+                                  ? `-${alignTheta}`
+                                  : `+${Math.abs(alignTheta)}`
+                            }°`}
+                      </div>
+                      <span className="font-mono-nums px-2 py-0.5 rounded-md bg-violet-800 text-amber-200 font-bold">
+                        목표: (0, 0, 0°)
+                      </span>
+                    </div>
+                  )}
+
                   {/* Two Microscope Views at Top */}
                   <div className="grid grid-cols-2 gap-3">
                     {[
@@ -596,6 +697,29 @@ export const PhotoBayModal: React.FC<PhotoBayModalProps> = ({
                           {scope.title}
                         </div>
                         <svg viewBox="0 0 120 80" className="w-full h-24 bg-slate-950 rounded-lg">
+                          {/* Lumen Passive Target Crosshair + Guide Vector */}
+                          {championId === 'lumen' && (
+                            <g>
+                              <line
+                                x1="60"
+                                y1="40"
+                                x2={60 + scope.dx}
+                                y2={40 + scope.dy}
+                                stroke="#C084FC"
+                                strokeWidth="1.5"
+                                strokeDasharray="3 2"
+                              />
+                              <circle
+                                cx="60"
+                                cy="40"
+                                r="5"
+                                fill="none"
+                                stroke="#34D399"
+                                strokeWidth="1.2"
+                                strokeDasharray="2 2"
+                              />
+                            </g>
+                          )}
                           {/* Mask Fixed Box Target */}
                           <rect
                             x="44"
@@ -1101,12 +1225,38 @@ export const PhotoBayModal: React.FC<PhotoBayModalProps> = ({
           {/* ==================== END-OF-STEP OX QUIZ (REQUIRED EACH STEP) ==================== */}
           {stepActionDone && (
             <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-3">
-              <div className="text-xs font-extrabold text-indigo-800">
-                단계 확인 OX 퀴즈 ({currentStep.order} / 8)
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="text-xs font-extrabold text-indigo-800">
+                  단계 확인 OX 퀴즈 ({currentStep.order} / 8)
+                </div>
+                {quizAnswerCorrect === null &&
+                  !revealedQuizSteps.includes(currentStep.order) &&
+                  hintTokens > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (consumeHintToken()) {
+                          setRevealedQuizSteps((prev) => [...prev, currentStep.order]);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 text-[11px] font-extrabold transition-colors"
+                    >
+                      <Lightbulb className="w-3.5 h-3.5" />
+                      <span>힌트 1회 ({hintTokens})</span>
+                    </button>
+                  )}
               </div>
               <p className="text-sm font-bold text-slate-900 leading-snug">
                 {currentStep.quiz.question}
               </p>
+
+              {revealedQuizSteps.includes(currentStep.order) &&
+                quizAnswerCorrect === null && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950">
+                    <strong className="text-amber-800">상점 힌트:</strong>{' '}
+                    {currentStep.quiz.explanation}
+                  </div>
+                )}
 
               <div className="grid grid-cols-2 gap-2.5">
                 {[
@@ -1116,13 +1266,16 @@ export const PhotoBayModal: React.FC<PhotoBayModalProps> = ({
                   <button
                     key={String(opt.val)}
                     type="button"
+                    disabled={quizAnswerCorrect !== null}
                     onClick={() => handleAnswerQuiz(opt.val)}
                     className={`py-2.5 px-4 rounded-xl border-2 font-extrabold text-sm transition-colors ${
                       quizSelected === opt.val
                         ? opt.val === currentStep.quiz.answer
                           ? 'bg-emerald-600 border-emerald-600 text-white'
                           : 'bg-rose-600 border-rose-600 text-white'
-                        : 'bg-white border-indigo-200 text-slate-800 hover:border-indigo-400'
+                        : quizAnswerCorrect !== null
+                          ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-default'
+                          : 'bg-white border-indigo-200 text-slate-800 hover:border-indigo-400'
                     }`}
                   >
                     {opt.label}
@@ -1132,23 +1285,48 @@ export const PhotoBayModal: React.FC<PhotoBayModalProps> = ({
 
               {quizAnswerCorrect !== null && (
                 <div
-                  className={`p-3 rounded-xl border text-xs sm:text-sm ${
+                  className={`p-3 rounded-xl border text-xs sm:text-sm space-y-2.5 ${
                     quizAnswerCorrect
                       ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                       : 'bg-rose-50 border-rose-200 text-rose-900'
                   }`}
                 >
-                  <div className="font-bold flex items-center gap-1.5 mb-0.5">
-                    {quizAnswerCorrect ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    ) : (
-                      <RotateCcw className="w-4 h-4 text-rose-600" />
-                    )}
-                    <span>
-                      {quizAnswerCorrect ? '정답입니다!' : '다시 생각해 보세요!'}
-                    </span>
+                  <div>
+                    <div className="font-bold flex items-center gap-1.5 mb-1">
+                      {quizAnswerCorrect ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      ) : (
+                        <RotateCcw className="w-4 h-4 text-rose-600" />
+                      )}
+                      <span>
+                        {quizAnswerCorrect
+                          ? '정답입니다!'
+                          : `아쉬워요! 정답은 "${currentStep.quiz.answer ? 'O (맞다)' : 'X (틀리다)'}" 입니다.`}
+                      </span>
+                    </div>
+                    <p className="leading-relaxed">{currentStep.quiz.explanation}</p>
                   </div>
-                  <p>{currentStep.quiz.explanation}</p>
+
+                  {!quizAnswerCorrect && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleRetryQuiz}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-rose-100/60 border border-rose-300 text-rose-800 text-xs font-bold transition-colors"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>다시 풀기</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSkipQuizAndAdvance}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors"
+                      >
+                        <span>다음으로 넘어가기</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

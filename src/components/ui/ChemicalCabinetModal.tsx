@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowRight,
   CheckCircle2,
   Fan,
   FileText,
   FlaskConical,
+  Lightbulb,
+  RotateCcw,
   ShieldCheck,
   X,
   XCircle,
@@ -13,6 +16,7 @@ import {
   GhsPictogramItem,
   GhsSymbolId,
 } from '../../data/processSteps';
+import { useQuizAssist } from './QuizAssistContext';
 
 interface ChemicalCabinetModalProps {
   alreadyPassed: boolean;
@@ -130,6 +134,8 @@ export const ChemicalCabinetModal: React.FC<ChemicalCabinetModalProps> = ({
   onQuizAttempt,
   onClose,
 }) => {
+  const { forgiveWrongAttempt, hintTokens, consumeHintToken } = useQuizAssist();
+  const [revealedHintIds, setRevealedHintIds] = useState<string[]>([]);
   // Pre-use safety steps: MSDS, PPE, Exhaust Fan
   const [checkedMsds, setCheckedMsds] = useState(alreadyPassed);
   const [checkedPpe, setCheckedPpe] = useState(alreadyPassed);
@@ -163,47 +169,96 @@ export const ChemicalCabinetModal: React.FC<ChemicalCabinetModalProps> = ({
           }
         : {}
   );
+  const [skippedIds, setSkippedIds] = useState<GhsSymbolId[]>([]);
   const [activeIdx, setActiveIdx] = useState(0);
   const [feedback, setFeedback] = useState<{
     ok: boolean;
+    title: string;
     text: string;
   } | null>(null);
 
   const currentPictogram = quizOrder[activeIdx];
-  const solvedCount = quizOrder.filter((item) => answers[item.id] === item.id).length;
+  const solvedCount = quizOrder.filter(
+    (item) => answers[item.id] === item.id || skippedIds.includes(item.id)
+  ).length;
   const allSolved = solvedCount === quizOrder.length;
+
+  const advanceToNextCard = (
+    nextAnswers: Partial<Record<GhsSymbolId, GhsSymbolId>>,
+    nextSkipped: GhsSymbolId[]
+  ) => {
+    const nextUnresolved = quizOrder.findIndex(
+      (item, idx) =>
+        idx > activeIdx &&
+        nextAnswers[item.id] !== item.id &&
+        !nextSkipped.includes(item.id)
+    );
+    const fallbackUnresolved = quizOrder.findIndex(
+      (item) => nextAnswers[item.id] !== item.id && !nextSkipped.includes(item.id)
+    );
+    const target = nextUnresolved >= 0 ? nextUnresolved : fallbackUnresolved;
+    if (target >= 0) {
+      setActiveIdx(target);
+    }
+  };
 
   const handleSelectMeaning = (chosenMeaningId: GhsSymbolId) => {
     if (!preChecksReady) return;
     if (answers[currentPictogram.id] === currentPictogram.id) return;
+    if (feedback && !feedback.ok) return;
 
     const isCorrect = chosenMeaningId === currentPictogram.id;
     onQuizAttempt?.(isCorrect);
 
     if (isCorrect) {
       const nextAnswers = { ...answers, [currentPictogram.id]: chosenMeaningId };
+      const nextSkipped = skippedIds.filter((id) => id !== currentPictogram.id);
       setAnswers(nextAnswers);
+      setSkippedIds(nextSkipped);
       setFeedback({
         ok: true,
-        text: `정답! "${currentPictogram.symbolTitle}" 그림은 [${currentPictogram.meaningKo}]입니다. ${currentPictogram.description}`,
+        title: `정답! "${currentPictogram.symbolTitle}" 그림은 [${currentPictogram.meaningKo}]입니다.`,
+        text: currentPictogram.description,
       });
 
-      const nextSolved = quizOrder.filter((item) => nextAnswers[item.id] === item.id).length;
+      const nextSolved = quizOrder.filter(
+        (item) => nextAnswers[item.id] === item.id || nextSkipped.includes(item.id)
+      ).length;
       if (nextSolved === quizOrder.length) {
         onCompleteChemicalQuiz();
-      } else if (activeIdx < quizOrder.length - 1) {
+      } else {
         window.setTimeout(() => {
-          setActiveIdx((i) => Math.min(quizOrder.length - 1, i + 1));
+          advanceToNextCard(nextAnswers, nextSkipped);
         }, 650);
       }
     } else {
-      const chosenItem = CHEMICAL_CABINET_DATA.ghsPictograms.find(
-        (g) => g.id === chosenMeaningId
-      );
       setFeedback({
         ok: false,
-        text: `아쉬워요! 선택한 "${chosenItem?.meaningKo}"이(가) 아닙니다. 그림(${currentPictogram.symbolTitle})의 특징을 다시 살펴보세요!`,
+        title: `아쉬워요! 정답은 [${currentPictogram.meaningKo}] (${currentPictogram.meaningEn})입니다.`,
+        text: currentPictogram.description,
       });
+    }
+  };
+
+  const handleRetryCard = () => {
+    setFeedback(null);
+  };
+
+  const handleSkipCard = () => {
+    forgiveWrongAttempt();
+    const nextSkipped = skippedIds.includes(currentPictogram.id)
+      ? skippedIds
+      : [...skippedIds, currentPictogram.id];
+    setSkippedIds(nextSkipped);
+    setFeedback(null);
+
+    const nextSolved = quizOrder.filter(
+      (item) => answers[item.id] === item.id || nextSkipped.includes(item.id)
+    ).length;
+    if (nextSolved === quizOrder.length) {
+      onCompleteChemicalQuiz();
+    } else {
+      advanceToNextCard(answers, nextSkipped);
     }
   };
 
@@ -391,6 +446,28 @@ export const ChemicalCabinetModal: React.FC<ChemicalCabinetModalProps> = ({
                   <div className="text-[11px] text-slate-500">
                     {currentPictogram.fabExample}
                   </div>
+                  {answers[currentPictogram.id] !== currentPictogram.id &&
+                    !revealedHintIds.includes(currentPictogram.id) &&
+                    hintTokens > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (consumeHintToken()) {
+                            setRevealedHintIds((prev) => [...prev, currentPictogram.id]);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 text-[11px] font-extrabold transition-colors"
+                      >
+                        <Lightbulb className="w-3.5 h-3.5" />
+                        <span>힌트 1회 ({hintTokens})</span>
+                      </button>
+                    )}
+                  {revealedHintIds.includes(currentPictogram.id) && (
+                    <div className="p-2 rounded-lg bg-amber-50 border border-amber-300 text-[11px] text-amber-950 text-left">
+                      <strong className="text-amber-800">상점 힌트:</strong>{' '}
+                      {currentPictogram.description}
+                    </div>
+                  )}
                 </div>
 
                 {/* Right: 6 Hazard Meaning Options */}
@@ -432,18 +509,44 @@ export const ChemicalCabinetModal: React.FC<ChemicalCabinetModalProps> = ({
 
             {feedback && (
               <div
-                className={`p-3 rounded-xl border text-xs sm:text-sm flex items-start gap-2 ${
+                className={`p-3 rounded-xl border text-xs sm:text-sm space-y-2.5 ${
                   feedback.ok
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                     : 'bg-rose-50 border-rose-200 text-rose-900'
                 }`}
               >
-                {feedback.ok ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                ) : (
-                  <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div className="flex items-start gap-2">
+                  {feedback.ok ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  ) : (
+                    <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  )}
+                  <div>
+                    <div className="font-bold">{feedback.title}</div>
+                    <p className="mt-0.5 leading-relaxed">{feedback.text}</p>
+                  </div>
+                </div>
+
+                {!feedback.ok && (
+                  <div className="flex flex-wrap items-center gap-2 pl-6">
+                    <button
+                      type="button"
+                      onClick={handleRetryCard}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-rose-100/60 border border-rose-300 text-rose-800 text-xs font-bold transition-colors"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>다시 풀기</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSkipCard}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors"
+                    >
+                      <span>다음으로 넘어가기</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 )}
-                <span>{feedback.text}</span>
               </div>
             )}
           </div>

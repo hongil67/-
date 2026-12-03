@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  Lightbulb,
   RotateCcw,
   ShieldCheck,
   X,
@@ -11,6 +12,7 @@ import {
   PROHIBITED_ITEMS_QUIZ,
   ProhibitedQuizItem,
 } from '../../data/processSteps';
+import { useQuizAssist } from './QuizAssistContext';
 
 interface ProhibitedQuizModalProps {
   alreadyPassed: boolean;
@@ -25,8 +27,11 @@ export const ProhibitedQuizModal: React.FC<ProhibitedQuizModalProps> = ({
   onQuizAttempt,
   onClose,
 }) => {
+  const { forgiveWrongAttempt, hintTokens, consumeHintToken } = useQuizAssist();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, boolean>>({});
+  const [skippedIds, setSkippedIds] = useState<string[]>([]);
+  const [revealedHintIds, setRevealedHintIds] = useState<string[]>([]);
   const [lastResult, setLastResult] = useState<{
     isCorrect: boolean;
     item: ProhibitedQuizItem;
@@ -34,11 +39,16 @@ export const ProhibitedQuizModal: React.FC<ProhibitedQuizModalProps> = ({
 
   const total = PROHIBITED_ITEMS_QUIZ.length;
   const currentItem = PROHIBITED_ITEMS_QUIZ[currentIndex];
-  const answeredCount = Object.keys(answers).length;
+  const resolvedCount = PROHIBITED_ITEMS_QUIZ.filter(
+    (item) => item.id in answers || skippedIds.includes(item.id)
+  ).length;
   const correctCount = PROHIBITED_ITEMS_QUIZ.filter(
     (item) => answers[item.id] === item.allowed
   ).length;
-  const isFinished = answeredCount === total;
+  const allClearedOrSkipped = PROHIBITED_ITEMS_QUIZ.every(
+    (item) => answers[item.id] === item.allowed || skippedIds.includes(item.id)
+  );
+  const isFinished = resolvedCount === total;
   const allCorrect = correctCount === total;
 
   const handleAnswer = (choiceAllowed: boolean) => {
@@ -46,7 +56,33 @@ export const ProhibitedQuizModal: React.FC<ProhibitedQuizModalProps> = ({
     const isCorrect = choiceAllowed === currentItem.allowed;
     onQuizAttempt?.(isCorrect);
     setAnswers((prev) => ({ ...prev, [currentItem.id]: choiceAllowed }));
+    setSkippedIds((prev) => prev.filter((id) => id !== currentItem.id));
     setLastResult({ isCorrect, item: currentItem });
+  };
+
+  const handleRetryCurrent = () => {
+    if (!currentItem) return;
+    setAnswers((prev) => {
+      const next = { ...prev };
+      delete next[currentItem.id];
+      return next;
+    });
+    setLastResult(null);
+  };
+
+  const handleSkipCurrentAndNext = () => {
+    if (!currentItem) return;
+    forgiveWrongAttempt();
+    setAnswers((prev) => {
+      const next = { ...prev };
+      delete next[currentItem.id];
+      return next;
+    });
+    setSkippedIds((prev) => (prev.includes(currentItem.id) ? prev : [...prev, currentItem.id]));
+    setLastResult(null);
+    if (currentIndex < total - 1) {
+      setCurrentIndex((i) => i + 1);
+    }
   };
 
   const handleNext = () => {
@@ -56,9 +92,10 @@ export const ProhibitedQuizModal: React.FC<ProhibitedQuizModalProps> = ({
     }
   };
 
-  const handleRetry = () => {
+  const handleRetryAll = () => {
     setCurrentIndex(0);
     setAnswers({});
+    setSkippedIds([]);
     setLastResult(null);
   };
 
@@ -98,7 +135,7 @@ export const ProhibitedQuizModal: React.FC<ProhibitedQuizModalProps> = ({
 
         {/* Body */}
         <div className="p-5 space-y-4">
-          {alreadyPassed && answeredCount === 0 ? (
+          {alreadyPassed && resolvedCount === 0 ? (
             <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-2">
               <div className="flex items-center gap-2 font-bold">
                 <ShieldCheck className="w-5 h-5 text-emerald-600" />
@@ -114,7 +151,9 @@ export const ProhibitedQuizModal: React.FC<ProhibitedQuizModalProps> = ({
                 className={`p-4 rounded-xl border ${
                   allCorrect
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                    : allClearedOrSkipped
+                      ? 'bg-amber-50 border-amber-200 text-amber-900'
+                      : 'bg-amber-50 border-amber-200 text-amber-900'
                 }`}
               >
                 <div className="flex items-center gap-2 font-bold text-base">
@@ -125,39 +164,40 @@ export const ProhibitedQuizModal: React.FC<ProhibitedQuizModalProps> = ({
                   )}
                   <span>
                     점검 결과: {correctCount} / {total} 정답
+                    {skippedIds.length > 0 ? ` (건너뜀 ${skippedIds.length}문제)` : ''}
                   </span>
                 </div>
                 <p className="text-sm mt-1.5">
                   {allCorrect
                     ? '완벽해요! 클린룸 반입 허용/금지 기준을 정확히 이해했습니다. 이제 에어샤워 앞문이 열립니다.'
-                    : '반도체 클린룸은 단 1개의 분진도 치명적일 수 있어 만점을 받아야 입장할 수 있어요. 다시 한 번 점검해 볼까요?'}
+                    : '다시 도전해 만점을 노리거나, 그대로 다음 단계(에어샤워)로 넘어갈 수 있어요.'}
                 </p>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5">
+              <div className="flex flex-wrap items-center justify-end gap-2.5">
                 {!allCorrect && (
                   <button
                     type="button"
-                    onClick={handleRetry}
+                    onClick={handleRetryAll}
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-colors"
                   >
                     <RotateCcw className="w-4 h-4" />
-                    <span>다시 도전하기</span>
+                    <span>다시 풀기</span>
                   </button>
                 )}
-                {allCorrect && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onPassQuiz();
-                      onClose();
-                    }}
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition-colors"
-                  >
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>점검 통과 · 에어샤워로 이동</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onPassQuiz();
+                    onClose();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition-colors"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>
+                    {allCorrect ? '점검 통과 · 에어샤워로 이동' : '다음으로 넘어가기'}
+                  </span>
+                </button>
               </div>
             </div>
           ) : (
@@ -173,6 +213,27 @@ export const ProhibitedQuizModal: React.FC<ProhibitedQuizModalProps> = ({
                   <div className="text-sm font-medium text-slate-600">
                     {currentItem.nameEn}
                   </div>
+                  {!lastResult && hintTokens > 0 && !revealedHintIds.includes(currentItem.id) && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (consumeHintToken()) {
+                            setRevealedHintIds((prev) => [...prev, currentItem.id]);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 text-[11px] font-extrabold"
+                      >
+                        <Lightbulb className="w-3.5 h-3.5" />
+                        <span>힌트 1회 사용 ({hintTokens})</span>
+                      </button>
+                    </div>
+                  )}
+                  {!lastResult && revealedHintIds.includes(currentItem.id) && (
+                    <div className="mt-2 p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 text-left">
+                      <strong>상점 힌트:</strong> {currentItem.reason}
+                    </div>
+                  )}
                 </div>
 
                 {!lastResult ? (
@@ -200,7 +261,7 @@ export const ProhibitedQuizModal: React.FC<ProhibitedQuizModalProps> = ({
                 ) : (
                   <div className="space-y-3">
                     <div
-                      className={`p-4 rounded-xl border text-sm space-y-1 ${
+                      className={`p-4 rounded-xl border text-sm space-y-1.5 ${
                         lastResult.isCorrect
                           ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                           : 'bg-rose-50 border-rose-200 text-rose-900'
@@ -213,24 +274,46 @@ export const ProhibitedQuizModal: React.FC<ProhibitedQuizModalProps> = ({
                           <AlertTriangle className="w-4 h-4 text-rose-600" />
                         )}
                         <span>
-                          {lastResult.isCorrect ? '정답입니다!' : '아쉬워요!'} (
-                          {lastResult.item.allowed ? 'O · 반입 가능' : 'X · 반입 금지'})
+                          {lastResult.isCorrect
+                            ? '정답입니다!'
+                            : `아쉬워요! 정답은 "${lastResult.item.allowed ? 'O · 반입 가능' : 'X · 반입 금지'}" 입니다.`}
                         </span>
                       </div>
                       <p className="leading-relaxed">{lastResult.item.reason}</p>
                     </div>
 
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={handleNext}
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold transition-colors"
-                      >
-                        <span>
-                          {currentIndex < total - 1 ? '다음 물품' : '점검 결과 보기'}
-                        </span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {!lastResult.isCorrect ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={handleRetryCurrent}
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-rose-50 border border-rose-300 text-rose-800 text-sm font-bold transition-colors"
+                          >
+                            <RotateCcw className="w-4 h-4" />
+                            <span>다시 풀기</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleSkipCurrentAndNext}
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold transition-colors"
+                          >
+                            <span>다음으로 넘어가기</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleNext}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold transition-colors"
+                        >
+                          <span>
+                            {currentIndex < total - 1 ? '다음 물품' : '점검 결과 보기'}
+                          </span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}

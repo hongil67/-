@@ -110,7 +110,15 @@ export const AirShowerWindParticles: React.FC<AirShowerWindParticlesProps> = ({
       frustumCulled={false}
     >
       <capsuleGeometry args={[0.35, 1.2, 4, 6]} />
-      <meshBasicMaterial color="#7DD3FC" transparent opacity={0.78} />
+      <meshStandardMaterial
+        color="#7DD3FC"
+        emissive="#38BDF8"
+        emissiveIntensity={0.65}
+        roughness={0.25}
+        transparent
+        opacity={0.78}
+        depthWrite={false}
+      />
     </instancedMesh>
   );
 };

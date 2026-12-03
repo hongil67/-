@@ -1,12 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Cable, CheckCircle2, Info, Layers, Play, X } from 'lucide-react';
 import { FabBayDefinition, METALLIZATION_DATA } from '../../../data/processSteps';
+import { MiniSimulationRequest } from '../../../data/processAnimations';
 import { BayQuizSection } from './BayQuizSection';
 
 interface MetallizationBayModalProps {
   bay: FabBayDefinition;
   alreadyCompleted: boolean;
   onCompleteBay: (bayId: FabBayDefinition['id']) => void;
+  onTriggerMiniSimulation?: (req: MiniSimulationRequest) => void;
   onQuizAttempt?: (isCorrect: boolean) => void;
   safetySlot?: React.ReactNode;
   safetyLocked?: boolean;
@@ -18,6 +20,7 @@ export const MetallizationBayModal: React.FC<MetallizationBayModalProps> = ({
   bay,
   alreadyCompleted,
   onCompleteBay,
+  onTriggerMiniSimulation,
   onQuizAttempt,
   safetySlot,
   safetyLocked = false,
@@ -25,6 +28,8 @@ export const MetallizationBayModal: React.FC<MetallizationBayModalProps> = ({
   onClose,
 }) => {
   const [running, setRunning] = useState(false);
+  const triggerMiniSimRef = useRef(onTriggerMiniSimulation);
+  triggerMiniSimRef.current = onTriggerMiniSimulation;
   // phase 0..100:
   // 0-30: Via holes etched down to N+ and Gate
   // 30-70: Copper fills Vias + Metal 1 + Metal 2 interconnects
@@ -41,6 +46,12 @@ export const MetallizationBayModal: React.FC<MetallizationBayModalProps> = ({
       if (next >= 100) {
         window.clearInterval(timer);
         setRunning(false);
+        triggerMiniSimRef.current?.({
+          processId: 'metallization',
+          stepIds: ['metal_1', 'metal_2', 'metal_3', 'metal_4', 'metal_5'],
+          customTitleKo: '7. 구리 다마신 배선 & 다층 비아 연결',
+          withDive: true,
+        });
       }
     }, 45);
     return () => window.clearInterval(timer);
